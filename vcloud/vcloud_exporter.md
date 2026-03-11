@@ -1,0 +1,1 @@
+# Métricas críticas para o Zabbix

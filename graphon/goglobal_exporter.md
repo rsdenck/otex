@@ -1,5 +1,4 @@
 # Métricas críticas para o Zabbix
-- Host metrics
 | Métrica                                |
 | -------------------------------------- |
 | `goglobal.host.cpu_usage_percent`      |
