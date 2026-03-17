@@ -12,7 +12,14 @@ import (
 	zabbixsender "github.com/otex/gg-exporter/internal/zabbix"
 )
 
+// initOTel is a placeholder for OpenTelemetry initialization.
+// It is currently a no-op to keep the exporter compiling without OTEL dependencies.
+func initOTel() {
+}
+
 func main() {
+	// Initialize OpenTelemetry scaffolding (no-op metrics yet but ready for extension)
+	initOTel()
 	server := flag.String("server", "127.0.0.1", "Zabbix server address (host:port if needed)")
 	host := flag.String("host", "", "Zabbix host name (default: OS hostname)")
 	interval := flag.Int("interval", 60, "Metrics collection interval in seconds")
