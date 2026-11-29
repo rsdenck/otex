@@ -1,43 +1,101 @@
-OTEX - OpenTelemetry Exporters Hub
+# OTEX — OpenTelemetry Exporters Hub
 
-Resumo
-- OTEX é um hub para exporters de OpenTelemetry (OTEL). Facilita a integração de exporters com backends diversos através de uma arquitetura plugável, com distribuição simples e pipeline de CI/CD que gera releases estáveis. Não depende de ARGO CD/Kubernetes no ambiente de produção atual.
-- O objetivo é suportar rapidamente novos exporters, padronizar nomes de métricas e simplificar a entrega de binários e installers para clientes.
+OTEX é a camada de instrumentação e telemetria da plataforma. Ele reúne módulos independentes e reutilizáveis para coletar, normalizar e exportar sinais (métricas, logs e traces) de tecnologias como Node.js, Java/Spring Boot, .NET, Python, Go, PostgreSQL, Redis, MongoDB, Nginx, Ceph, VMware, Proxmox e Veeam.
 
-Arquitetura (visão rápida)
-- Exporters plugáveis: módulos que coletam métricas de fontes específicas e expõem em um formato comum.
-- Hub OTEX: agrega métricas de múltiplos exporters e envia aos backends via adapters.
-- Adapters back-end: conectores que enviam métricas para backends (ex.: Zabbix) no formato exigido.
-- Distribuição: binários Windows e Linux, com installer Windows para facilitar a adoção.
+O projeto **não** é uma coleção de templates Zabbix. Templates, discovery, triggers, macros, gráficos e dashboards vivem no repositório **[ZT](https://github.com/rsdenck/zt)**.
 
-Métricas (visão resumida, prefixo goglobal.*)
-- Host: goglobal.host.* (cpu, memory, network, disk, processes, threads, etc.)
-- Sessions: goglobal.sessions.* (total, active, idle, disconnected, connecting, failed, reconnecting, terminated)
-- Licenses: goglobal.license.* (total, used, available, utilization_percent, expiration_days, type, version)
-- User & Apps: goglobal.user.*, goglobal.app.*, goglobal.apps.* (publishing, runtime, health, etc.)
-- Processes: goglobal.process.*
-- Network: goglobal.network.*
-- Health: goglobal.service.*
+## Responsabilidades
 
-Como usar (Windows)
-- Installer: graphon/installer/windows/gg-exporter-installer.nsi (gg-exporter-installer.exe)
-- Run direto: gg-exporter.exe -server "<zabbix_server>" -host "<host>" -interval 60
+| Camada | Repositório | Responsabilidade |
+| --- | --- | --- |
+| Instrumentação/coleta | OTEX | Exporters, receivers, SDKs, auto-instrumentação, Collectors, adapters e normalização de telemetria |
+| Monitoramento/observabilidade | ZT | Templates Zabbix, LLD, itens, triggers, macros, gráficos, dashboards e integração com dados coletados |
 
-Build local
-- Requisitos: Go 1.20+
-- Comandos:
-  go mod tidy
-  go build -o gg-exporter.exe ./graphon/cmd/exporter
+### OTEX faz
 
-Distribuição e Release
-- CI/CD gera binários e releases no GitHub.
-- Em releases, publica o Windows binary gg-exporter-windows-amd64.exe como asset.
+- expõe telemetria em formatos abertos (OTLP, Prometheus, Zabbix sender/HTTP, JSON normalizado);
+- mantém módulos desacoplados, com contratos de dados versionados;
+- fornece binários/installers e pipelines de build/release;
+- documenta requisitos de permissão e configuração de cada fonte.
 
-Contribuição
-- Contribuições são bem-vindas. Padronize nomes de métricas sob goglobal.* e adicione exporters/backends.
+### OTEX não faz
 
-Licença
-- Veja LICENSE no repositório (se aplicável).
+- não define templates Zabbix como responsabilidade principal;
+- não duplica LLD/triggers/dashboards já mantidos no ZT;
+- não exige Zabbix como backend obrigatório — o acoplamento é feito por adapters.
 
-Contato
-- Este projeto é mantido no repositório rsdenck/otex no GitHub. Abra issues/PRs para propostas e correções.
+## Contrato de integração OTEX ↔ ZT
+
+O contrato está documentado em [`docs/INTEGRATION-ZT.md`](docs/INTEGRATION-ZT.md). Resumo:
+
+1. OTEX publica dados com **nomes estáveis**, **tipos primitivos** e **metadados explícitos** (`entity`, `source`, `id`, `timestamp`).
+2. ZT consome esses dados por Agent/Agent 2, HTTP, SNMP, APIs ou consultas APM/OTLP.
+3. Mudanças de contrato são versionadas; quebras exigem nova versão do template no ZT.
+4. Nenhum módulo OTEX depende da estrutura interna de um template ZT.
+
+## Estrutura atual
+
+```text
+otex/
+├── README.md
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── INTEGRATION-ZT.md
+│   └── LEGACY-TEMPLATES.md
+├── graphon/                 # exporter Go goglobal (gg-exporter)
+│   ├── cmd/exporter/
+│   ├── internal/
+│   ├── installer/windows/
+│   ├── zt/                  # legado: ver docs/LEGACY-TEMPLATES.md
+│   └── README.md
+├── otel-zabbix-agent/       # scaffolding OpenTelemetry
+├── ceph/
+├── fortianalyzrer/
+├── scvmm/
+├── vcloud/
+└── veeam/
+```
+
+Módulos com apenas `.md` são catálogos de métricas/requisitos; implementações devem ser adicionadas como módulos independentes, sem transformar o repositório em uma coleção de templates.
+
+## Build local
+
+Requisitos: Go 1.20+ (os módulos atuais usam `go 1.25.0`).
+
+```bash
+cd graphon
+go mod tidy
+go build -o gg-exporter ./cmd/exporter
+```
+
+Para o scaffolding OTEL:
+
+```bash
+cd otel-zabbix-agent
+go mod tidy
+go build ./...
+```
+
+## Distribuição
+
+Os workflows em `.github/workflows/` e `graphon/.github/workflows/` geram binários Linux/Windows e publicam releases. Não há dependência de ARGO CD ou Kubernetes no ambiente de produção atual.
+
+## Compatibilidade
+
+- Zabbix: 8.0+ quando o dado for consumido por templates ZT atuais.
+- Agent 2: 8.0+ para plugins nativos.
+- Formatos: OTLP/HTTP, OTLP/gRPC, JSON, Zabbix sender.
+
+## Contribuição
+
+- Use nomes de métricas estáveis e documentados.
+- Adicione testes para parsing/normalização ao introduzir uma fonte.
+- Não adicione templates Zabbix aqui; abra uma issue/PR no ZT.
+
+## Licença
+
+Consulte o arquivo `LICENSE` do repositório quando presente.
+
+## Contato
+
+Mantido por `rsdenck` no GitHub. Use issues/PRs para propostas e correções.

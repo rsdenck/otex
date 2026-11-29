@@ -1,5 +1,7 @@
 OTEX - Hub de Exporters para OpenTelemetry (OTEL)
 
+> Este README descreve o módulo Graphon/gg-exporter. A visão atual de responsabilidades do projeto está no [README raiz](../../README.md); templates Zabbix são mantidos no repositório [ZT](https://github.com/rsdenck/zt).
+
 Visão geral
 - OTEX é um hub para exporters de OpenTelemetry. O objetivo é facilitar a integração de diferentes exporters com backends diversos, começando pelo goglobal exporter, que envia métricas para Zabbix via zabbix_sender.
 
