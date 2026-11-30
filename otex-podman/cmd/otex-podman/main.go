@@ -1,132 +1,142 @@
-// Command otex-podman collects Podman telemetry through the OTEX contract
-// and exports it via independent Go-native adapters.
+// Copyright (c) 2026 rsdenck
+// otex-podman - Agente OTEX especializado em monitoramento de containers Podman
+// Parte do ecossistema ZT + OTEX para Zabbix 8.0
+//
+// Este agente implementa instrumentação real de containers Podman,
+// coletando métricas, descoberta dinâmica e telemetria para o Zabbix 8 APM.
+
 package main
 
 import (
 	"context"
 	"flag"
 	"fmt"
-	"log/slog"
+	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
-	"github.com/rsdenck/otex/otex-podman/internal/client"
-	"github.com/rsdenck/otex/otex-podman/internal/collector"
-	"github.com/rsdenck/otex/otex-podman/internal/config"
-	"github.com/rsdenck/otex/otex-podman/internal/contract"
-	"github.com/rsdenck/otex/otex-podman/internal/exporter"
+	"otex-podman/internal/collector"
+	"otex-podman/internal/discovery"
+	"otex-podman/internal/exporter"
+	"otex-podman/internal/server"
+)
+
+const (
+	appName    = "otex-podman"
+	appVersion = "v0.1.0"
 )
 
 var (
-	configPath  = flag.String("config", os.Getenv("OTEX_PODMAN_CONFIG"), "path to JSON configuration file")
-	once        = flag.Bool("once", false, "collect and export a single batch, then exit")
-	showVersion = flag.Bool("version", false, "print module and contract versions")
+	listenAddr    = flag.String("listen", ":9595", "Endereço de escuta do servidor HTTP")
+	podmanSocket  = flag.String("socket", "/run/podman/podman.sock", "Caminho do socket do Podman")
+	clickhouseURL = flag.String("clickhouse-url", "", "URL do ClickHouse para exportação de telemetria (opcional)")
+	clickhouseDB  = flag.String("clickhouse-db", "zabbix", "Banco de dados ClickHouse")
+	clickhouseUser = flag.String("clickhouse-user", "zabbix", "Usuário ClickHouse")
+	clickhousePass = flag.String("clickhouse-pass", "", "Senha ClickHouse")
+	zabbixURL     = flag.String("zabbix-url", "", "URL do Zabbix Server/Proxy para envio via HTTP Agent")
+	zabbixToken   = flag.String("zabbix-token", "", "Token de API do Zabbix")
+	collectionInterval = flag.Duration("interval", 30*time.Second, "Intervalo de coleta de métricas")
 )
 
 func main() {
 	flag.Parse()
-	if *showVersion {
-		fmt.Printf("otex-podman %s contract %s\n", contract.ModuleVersion, contract.ContractVersion)
-		return
+
+	log.Printf("Iniciando %s versão %s", appName, appVersion)
+	log.Printf("Socket do Podman: %s", *podmanSocket)
+	log.Printf("Escutando em: %s", *listenAddr)
+	log.Printf("Intervalo de coleta: %s", *collectionInterval)
+
+	// Validar se o socket do Podman existe
+	if _, err := os.Stat(*podmanSocket); os.IsNotExist(err) {
+		log.Fatalf("Socket do Podman não encontrado: %s", *podmanSocket)
 	}
 
-	cfg, err := config.Load(*configPath)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	// Inicializar coletor de métricas do Podman
+	coll, err := collector.New(ctx, *podmanSocket)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "configuration error:", err)
-		os.Exit(2)
+		log.Fatalf("Erro ao inicializar coletor do Podman: %v", err)
 	}
 
-	logger := newLogger(cfg.LogLevel)
-	logger.Info("otex-podman starting",
-		"module_version", contract.ModuleVersion,
-		"contract_version", contract.ContractVersion,
-		"endpoint", cfg.Endpoint,
-		"interval", cfg.Interval.String(),
-	)
+	// Inicializar descobridor de containers
+	disc := discovery.New(ctx, coll)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	api, err := client.New(cfg, logger)
-	if err != nil {
-		logger.Error("failed to initialise Podman client", "error", err.Error())
-		os.Exit(1)
+	// Inicializar exportador (ClickHouse / Zabbix)
+	var exp exporter.Exporter
+	if *clickhouseURL != "" {
+		exp = exporter.NewClickHouse(*clickhouseURL, *clickhouseDB, *clickhouseUser, *clickhousePass)
+		log.Printf("Exportação para ClickHouse ativada: %s", *clickhouseURL)
+	} else {
+		exp = exporter.NewNop()
+		log.Println("Exportação para ClickHouse desativada (sem --clickhouse-url)")
 	}
-	defer api.Close()
 
-	coll := collector.New(cfg, api, logger)
-	exporters, err := exporter.Build(cfg, logger)
-	if err != nil {
-		logger.Error("failed to initialise exporters", "error", err.Error())
-		os.Exit(1)
-	}
-	defer func() {
-		if err := exporter.CloseAll(exporters); err != nil {
-			logger.Warn("exporter shutdown reported errors", "error", err.Error())
+	// Inicializar servidor HTTP
+	srv := server.New(*listenAddr, coll, disc, exp)
+
+	// Iniciar coleta periódica em background
+	go collectionLoop(ctx, coll, exp, *collectionInterval)
+
+	// Iniciar servidor HTTP
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Erro no servidor HTTP: %v", err)
 		}
 	}()
-	if len(exporters) == 0 {
-		logger.Warn("no exporters enabled: telemetry will only be collected and validated")
-	}
-	if err := exporter.StartAll(ctx, exporters); err != nil {
-		logger.Error("failed to start exporters", "error", err.Error())
-		os.Exit(1)
+
+	// Aguardar sinal de desligamento
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+
+	log.Println("Desligando otex-podman...")
+
+	cancel()
+
+	// Desligar servidor HTTP com timeout
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Erro ao desligar servidor HTTP: %v", err)
 	}
 
-	if err := runCycle(ctx, coll, exporters, logger); err != nil {
-		logger.Error("collection cycle failed", "error", err.Error())
-		if *once {
-			os.Exit(1)
-		}
-	}
-	if *once {
-		return
-	}
+	log.Println("otex-podman desligado com sucesso")
+}
 
-	ticker := time.NewTicker(cfg.Interval)
+func collectionLoop(ctx context.Context, coll *collector.Collector, exp exporter.Exporter, interval time.Duration) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+
+	// Primeira coleta imediata
+	collectAndExport(ctx, coll, exp)
+
 	for {
 		select {
 		case <-ctx.Done():
-			logger.Info("otex-podman stopping")
 			return
 		case <-ticker.C:
-			if err := runCycle(ctx, coll, exporters, logger); err != nil {
-				logger.Error("collection cycle failed", "error", err.Error())
-			}
+			collectAndExport(ctx, coll, exp)
 		}
 	}
 }
 
-func runCycle(ctx context.Context, coll *collector.Collector, exporters []exporter.Exporter, logger *slog.Logger) error {
-	batch, err := coll.Collect(ctx)
+func collectAndExport(ctx context.Context, coll *collector.Collector, exp exporter.Exporter) {
+	metrics, err := coll.Collect(ctx)
 	if err != nil {
-		return fmt.Errorf("collect batch: %w", err)
+		log.Printf("Erro na coleta de métricas: %v", err)
+		return
 	}
-	for _, ex := range exporters {
-		if err := ex.Export(ctx, &batch); err != nil {
-			logger.Error("export failed", "exporter", ex.Name(), "error", err.Error())
-			continue
-		}
-		logger.Debug("export completed", "exporter", ex.Name(), "observations", len(batch.Observations))
-	}
-	return nil
-}
 
-func newLogger(level string) *slog.Logger {
-	var slogLevel slog.Level
-	switch level {
-	case "debug":
-		slogLevel = slog.LevelDebug
-	case "warn":
-		slogLevel = slog.LevelWarn
-	case "error":
-		slogLevel = slog.LevelError
-	default:
-		slogLevel = slog.LevelInfo
+	log.Printf("Coletadas %d métricas de %d containers",
+		len(metrics.Metrics), len(metrics.Containers))
+
+	if err := exp.Export(ctx, metrics); err != nil {
+		log.Printf("Erro na exportação de telemetria: %v", err)
 	}
-	handler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slogLevel})
-	return slog.New(handler)
 }

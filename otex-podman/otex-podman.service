@@ -1,0 +1,21 @@
+[Unit]
+Description=OTEX Podman Agent - Monitoramento de containers Podman para Zabbix 8
+Documentation=https://github.com/rsdenck/otex
+After=network-online.target podman.socket
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=otex
+Group=otex
+ExecStart=/usr/local/bin/otex-podman -listen :9595 -socket /run/podman/podman.sock
+Restart=always
+RestartSec=5
+Environment=OTEX_PODMAN_SOCKET=/run/podman/podman.sock
+Environment=OTEX_LISTEN_ADDR=:9595
+
+# Permissões para acesso ao socket do Podman
+SupplementaryGroups=999
+
+[Install]
+WantedBy=multi-user.target
