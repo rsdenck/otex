@@ -36,8 +36,10 @@ otex/
 ├── README.md
 ├── docs/
 │   ├── ARCHITECTURE.md
-│   └── TELEMETRY-CONTRACT.md
-├── graphon/                     # exporter Go goglobal (gg-exporter)
+│   ├── TELEMETRY-CONTRACT.md
+│   └── standards/
+│       └── naming.md
+├── graphon/                     # otex-gglobal, exporter Go goglobal (gg-exporter)
 │   ├── cmd/exporter/
 │   ├── internal/
 │   ├── installer/windows/
@@ -71,6 +73,24 @@ otex/
 ```
 
 Diretórios com apenas `.md` são catálogos de métricas e requisitos; implementações são adicionadas como módulos Go independentes.
+
+## Nomes oficiais dos exporters
+
+Todo exporter segue o padrão `otex-<tecnologia>`. A regra completa está em [`docs/standards/naming.md`](docs/standards/naming.md). Diretórios, binários e tags atuais podem permanecer curtos por compatibilidade, mas documentação, contratos, releases e catálogos usam sempre o nome oficial.
+
+| Nome oficial | Diretório | Estado |
+| --- | --- | --- |
+| `otex-gglobal` | `graphon/` | ativo, binário legado `gg-exporter` |
+| `otex-podman` | `podman/` | ativo |
+| `otex-linux` | `linux/` | ativo |
+| `otex-nginx` | reservado | planejado |
+| `otex-jmx` | reservado | planejado |
+| `otex-postgres` | reservado | planejado |
+| `otex-ceph` | `ceph/` | catálogo de métricas |
+| `otex-docker` | reservado | planejado |
+| `otex-kubernetes` | reservado | planejado |
+| `otex-proxmox-ve` | reservado | planejado |
+| `otex-proxmox-pbs` | reservado | planejado |
 
 ## Build local
 

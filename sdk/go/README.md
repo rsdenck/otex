@@ -1,6 +1,6 @@
 # SDK Go - OTEX
 
-Biblioteca compartilhada dos exporters Go da coleção OTEX. Define o contrato de telemetria, a configuração dos adapters e todos os adapters de saída usados pelos módulos `podman` e `linux`. O SDK não coleta dados e não escolhe backend: ele transforma um lote validado nos formatos esperados pelos consumidores.
+Biblioteca compartilhada dos exporters Go da coleção OTEX. Define o contrato de telemetria, a configuração dos adapters e todos os adapters de saída usados por `otex-podman` e `otex-linux`. O SDK não coleta dados e não escolhe backend: ele transforma um lote validado nos formatos esperados pelos consumidores.
 
 - **Módulo:** `github.com/rsdenck/otex/sdk/go`
 - **Versão:** `0.1.0`
@@ -106,7 +106,7 @@ func main() {
 }
 ```
 
-Para ambientes locais, use um `replace github.com/rsdenck/otex/sdk/go => ../sdk/go` no `go.mod` do módulo consumidor, como fazem `podman/` e `linux/`.
+Para ambientes locais, use um `replace github.com/rsdenck/otex/sdk/go => ../sdk/go` no `go.mod` do módulo consumidor, como fazem `otex-podman` (`podman/`) e `otex-linux` (`linux/`).
 
 ## 5. Versionamento
 

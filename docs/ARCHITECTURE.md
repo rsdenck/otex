@@ -40,6 +40,8 @@ O pipeline já entrega os três sinais: o lote `Batch` carrega `observations`, `
 
 ## Convenções de módulo
 
+Todo exporter usa o nome lógico `otex-<tecnologia>`, conforme [`docs/standards/naming.md`](standards/naming.md). Diretórios, binários e tags atuais podem permanecer curtos por compatibilidade, mas documentação, contratos e releases usam o nome oficial.
+
 Cada tecnologia deve ter um diretório próprio, com:
 
 - `README.md` descrevendo escopo, requisitos e segurança;
@@ -47,7 +49,7 @@ Cada tecnologia deve ter um diretório próprio, com:
 - `cmd/`, `internal/`, `examples/` quando houver código Go;
 - testes de parsing/coleta sempre que possível.
 
-Módulos que hoje contêm apenas catálogos `.md` devem evoluir para essa estrutura como implementações Go independentes. `sdk/go/` é um módulo Go real (`github.com/rsdenck/otex/sdk/go`, `0.1.0`) que concentra o contrato compartilhado, a configuração dos adapters e todos os adapters de saída. `podman/` (`0.2.0`, contrato `podman.inventory.v2.0.0`) e `linux/` (`0.1.0`, contrato `linux.inventory.v1.0.0`) são módulos Go independentes que consomem o SDK; ambos incluem units de serviço em `examples/`.
+Módulos que hoje contêm apenas catálogos `.md` devem evoluir para essa estrutura como implementações Go independentes. `sdk/go/` é um módulo Go real (`github.com/rsdenck/otex/sdk/go`, `0.1.0`) que concentra o contrato compartilhado, a configuração dos adapters e todos os adapters de saída. `otex-podman` (`podman/`, `0.2.0`, contrato `podman.inventory.v2.0.0`) e `otex-linux` (`linux/`, `0.1.0`, contrato `linux.inventory.v1.0.0`) são módulos Go independentes que consomem o SDK; ambos incluem units de serviço em `examples/`.
 
 ## Independência de runtime
 
