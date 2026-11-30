@@ -1,4 +1,4 @@
-# SDK Go — OTEX
+# SDK Go - OTEX
 
 Biblioteca compartilhada dos exporters Go da coleção OTEX. Define o contrato de telemetria, a configuração dos adapters e todos os adapters de saída usados pelos módulos `podman` e `linux`. O SDK não coleta dados e não escolhe backend: ele transforma um lote validado nos formatos esperados pelos consumidores.
 

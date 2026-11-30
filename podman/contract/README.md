@@ -1,4 +1,4 @@
-# Contrato de telemetria — `podman.inventory.v2.0.0`
+# Contrato de telemetria: `podman.inventory.v2.0.0`
 
 Este documento é a fonte canônica do contrato entre `otex-podman` e qualquer consumidor: OTLP, Zabbix APM, Coroot, Prometheus e pipelines HTTP/JSON. O contrato é versionado com SemVer e é independente de backend.
 

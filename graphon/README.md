@@ -3,7 +3,7 @@ OTEX - Open Telemetry Exporter
 > Este README descreve o módulo Graphon/gg-exporter. A visão geral do projeto está no [README raiz](../README.md).
 
 Visão geral
-- OTEX é a coleção pessoal (`rsdenck`) de exporters Go para aplicações. O objetivo é exportar telemetria via OTLP para qualquer backend — inclusive Zabbix APM e coroot.com — começando pelo goglobal exporter, que envia métricas para Zabbix via sender em Go puro.
+- OTEX é a coleção pessoal (`rsdenck`) de exporters Go para aplicações. O objetivo é exportar telemetria via OTLP para qualquer backend (inclusive Zabbix APM e coroot.com), começando pelo goglobal exporter, que envia métricas para Zabbix via sender em Go puro.
 
 Arquitetura do projeto
 - Exporter goglobal (gg-exporter) faz a coleta de métricas em várias camadas e envia para o Zabbix usando o protocolo sender implementado em Go, sem binário externo.

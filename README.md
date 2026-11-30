@@ -1,8 +1,8 @@
-# OTEX — Open Telemetry Exporter
+# OTEX - Open Telemetry Exporter
 
 OTEX é a coleção pessoal de exporters Go mantida por `rsdenck` para instrumentar aplicações e sistemas e exportar sua telemetria via OTLP para qualquer backend, inclusive **Zabbix APM** e **coroot.com**.
 
-O projeto é independente de backend: nenhum módulo exige um destino específico. Cada exporter publica sinais padronizados — métricas, logs e traces — e deixa a escolha do consumidor para quem opera a aplicação.
+O projeto é independente de backend: nenhum módulo exige um destino específico. Cada exporter publica sinais padronizados (métricas, logs e traces) e deixa a escolha do consumidor para quem opera a aplicação.
 
 ## Responsabilidades
 
