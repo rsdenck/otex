@@ -49,7 +49,7 @@ Cada tecnologia deve ter um diretório próprio, com:
 - `cmd/`, `internal/`, `examples/` quando houver código Go;
 - testes de parsing/coleta sempre que possível.
 
-Módulos que hoje contêm apenas catálogos `.md` devem evoluir para essa estrutura como implementações Go independentes. `sdk/go/` é um módulo Go real (`github.com/rsdenck/otex/sdk/go`, `0.1.0`) que concentra o contrato compartilhado, a configuração dos adapters e todos os adapters de saída. `otex-podman` (`podman/`, `0.2.0`, contrato `podman.inventory.v2.0.0`) e `otex-linux` (`linux/`, `0.1.0`, contrato `linux.inventory.v1.0.0`) são módulos Go independentes que consomem o SDK; ambos incluem units de serviço em `examples/`.
+Módulos que hoje contêm apenas catálogos `.md` devem evoluir para essa estrutura como implementações Go independentes. `sdk/go/` é um módulo Go real (`github.com/rsdenck/otex/sdk/go`, `0.1.0`) que concentra o contrato compartilhado, a configuração dos adapters e todos os adapters de saída. `otex-podman` (`otex-podman/`, `0.2.0`, contrato `podman.inventory.v2.0.0`) e `otex-linux` (`otex-linux/`, `0.1.0`, contrato `linux.inventory.v1.0.0`) são módulos Go independentes que consomem o SDK; ambos incluem units de serviço em `examples/`.
 
 ## Independência de runtime
 
@@ -65,7 +65,7 @@ Nenhum exporter depende de interpretador externo: não são necessários Python,
 
 ## Compatibilidade
 
-- Go 1.23+ para build dos módulos novos; `graphon` declara `go 1.25.0`.
+- Go 1.23+ para build dos módulos novos; `otex-gglobal` declara `go 1.25.0`.
 - OTLP 1.x para os backends APM, incluindo Zabbix APM e Coroot.
 - Zabbix 8.0+ quando usado como backend.
 - Agent 2 8.0+ quando um plugin nativo for usado no host.

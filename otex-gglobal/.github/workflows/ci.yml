@@ -1,0 +1,54 @@
+name: CI / CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    name: Build binaries
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.20'
+      - name: Get modules
+        run: go mod download ./...
+      - name: Build Linux binary
+        run: GOOS=linux GOARCH=amd64 go build -o otex-gglobal ./otex-gglobal/cmd/otex-gglobal
+      - name: Build Windows binary
+        run: GOOS=windows GOARCH=amd64 go build -o otex-gglobal.exe ./otex-gglobal/cmd/otex-gglobal
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: otex-gglobal-binaries
+          path: |
+            otex-gglobal
+            otex-gglobal.exe
+
+  docker:
+    name: Build and push Docker image
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build Docker image
+        run: |
+          docker build -f otex-gglobal/Dockerfile -t ghcr.io/${{ github.repository }}/otex-gglobal:latest otex-gglobal
+      - name: Push Docker image
+        run: |
+          docker push ghcr.io/${{ github.repository }}/otex-gglobal:latest
+
+  # Argo CD deployment step removed; production CI continues with build and Docker publish only

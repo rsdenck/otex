@@ -106,7 +106,7 @@ func main() {
 }
 ```
 
-Para ambientes locais, use um `replace github.com/rsdenck/otex/sdk/go => ../sdk/go` no `go.mod` do módulo consumidor, como fazem `otex-podman` (`podman/`) e `otex-linux` (`linux/`).
+Para ambientes locais, use um `replace github.com/rsdenck/otex/sdk/go => ../sdk/go` no `go.mod` do módulo consumidor, como fazem `otex-podman` (`otex-podman/`) e `otex-linux` (`otex-linux/`).
 
 ## 5. Versionamento
 

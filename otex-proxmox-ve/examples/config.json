@@ -1,0 +1,107 @@
+{
+  "endpoint": "https://127.0.0.1:8006",
+  "api_base": "/api2/json",
+  "interval_seconds": 60,
+  "timeout_seconds": 10,
+  "cache_ttl_seconds": 30,
+  "host_name": "pve-node",
+  "log_level": "info",
+  "retry": {
+    "max_attempts": 3,
+    "initial_backoff_ms": 200,
+    "max_backoff_ms": 5000
+  },
+  "tls": {
+    "ca_file": "/etc/otex/proxmox-ve/pve-ca.pem",
+    "cert_file": "",
+    "key_file": "",
+    "insecure_skip_verify": false,
+    "min_version": "1.2"
+  },
+  "auth": {
+    "token_env": "OTEX_PROXMOX_VE_API_TOKEN",
+    "token_file": ""
+  },
+  "collectors": {
+    "version": true,
+    "cluster_status": true,
+    "cluster_resources": true,
+    "nodes": true,
+    "node_status": true,
+    "qemu": true,
+    "qemu_status": true,
+    "qemu_config": true,
+    "qemu_snapshots": false,
+    "lxc": true,
+    "lxc_status": true,
+    "lxc_config": true,
+    "lxc_snapshots": false,
+    "node_disks": true,
+    "node_network": true,
+    "node_storage": true,
+    "storage_content": false,
+    "tasks": true,
+    "backups": true,
+    "ha": true,
+    "firewall": true,
+    "access": true,
+    "acl": true,
+    "certificates": true,
+    "acme": true,
+    "metric_servers": true,
+    "cluster_options": true,
+    "subscription": true,
+    "replication": true,
+    "max_nodes_per_cycle": 20,
+    "max_guests_per_cycle": 100,
+    "max_tasks_per_cycle": 100,
+    "backup_lookback_seconds": 86400
+  },
+  "filters": {
+    "node_name_include": ".*",
+    "node_name_exclude": "",
+    "guest_name_include": ".*",
+    "guest_name_exclude": ""
+  },
+  "exporters": {
+    "zabbix": {
+      "enabled": true,
+      "server": "127.0.0.1:10051",
+      "host": "pve-node",
+      "tls": false,
+      "tls_ca_file": "",
+      "tls_insecure_skip_verify": false,
+      "batch_size": 100
+    },
+    "json": {
+      "enabled": false,
+      "path": "stdout",
+      "ndjson": false
+    },
+    "http": {
+      "enabled": false,
+      "url": "",
+      "headers": {}
+    },
+    "prometheus": {
+      "enabled": false,
+      "listen": "127.0.0.1:9099",
+      "path": "/metrics"
+    },
+    "otlp": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    },
+    "otlp_logs": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    },
+    "otlp_traces": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    }
+  }
+}

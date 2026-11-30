@@ -27,7 +27,7 @@ O OTEX **não** define regras de apresentação, agrupamento ou interpretação 
 | Coroot | OTLP | correlação entre métricas, logs e traces |
 | HTTP/JSON | POST de lote normalizado | integrações próprias e arquivamento |
 
-O contrato genérico de telemetria está em [`docs/TELEMETRY-CONTRACT.md`](docs/TELEMETRY-CONTRACT.md). Os contratos versionados estão em [`podman/contract/README.md`](podman/contract/README.md) (`podman.inventory.v2.0.0`) e no README do módulo Linux (`linux.inventory.v1.0.0`).
+O contrato genérico de telemetria está em [`docs/TELEMETRY-CONTRACT.md`](docs/TELEMETRY-CONTRACT.md). Os contratos versionados estão em [`otex-podman/contract/README.md`](otex-podman/contract/README.md) (`podman.inventory.v2.0.0`) e no README do módulo Linux (`linux.inventory.v1.0.0`).
 
 ## Estrutura
 
@@ -39,8 +39,8 @@ otex/
 │   ├── TELEMETRY-CONTRACT.md
 │   └── standards/
 │       └── naming.md
-├── graphon/                     # otex-gglobal, exporter Go goglobal (gg-exporter)
-│   ├── cmd/exporter/
+├── otex-gglobal/                     # otex-gglobal, exporter Go goglobal (otex-gglobal)
+│   ├── cmd/otex-gglobal/
 │   ├── internal/
 │   ├── installer/windows/
 │   └── README.md
@@ -49,17 +49,33 @@ otex/
 │   ├── contract/                # lote, observações, logs, traces e validação
 │   ├── exporter/                # adapters OTLP, Prometheus, Zabbix, HTTP/JSON e JSON
 │   └── README.md
-├── podman/                      # exporter Go Podman (otex-podman 0.2.0)
-│   ├── cmd/podman-exporter/
+├── otex-podman/                      # exporter Go Podman (otex-podman 0.3.0)
+│   ├── cmd/otex-podman/
 │   ├── internal/{client,collector,config,contract,exporter}/
 │   ├── contract/                # podman.inventory.v2.0.0
 │   ├── examples/                # config.json e units systemd
 │   ├── CHANGELOG.md
 │   ├── RELEASE_NOTES.md
 │   └── README.md
-├── linux/                       # exporter Go Linux (otex-linux 0.1.0)
-│   ├── cmd/linux-exporter/
+├── otex-linux/                       # exporter Go Linux (otex-linux 0.2.0)
+│   ├── cmd/otex-linux/
 │   ├── internal/{collector,config,contract,exporter}/
+│   ├── examples/                # config.json e unit systemd
+│   ├── CHANGELOG.md
+│   ├── RELEASE_NOTES.md
+│   └── README.md
+├── otex-proxmox-ve/                   # exporter Go Proxmox VE (otex-proxmox-ve 0.1.0)
+│   ├── cmd/otex-proxmox-ve/
+│   ├── internal/{client,collector,config,contract,exporter}/
+│   ├── contract/                # proxmox_ve.inventory.v1.0.0
+│   ├── examples/                # config.json e unit systemd
+│   ├── CHANGELOG.md
+│   ├── RELEASE_NOTES.md
+│   └── README.md
+├── otex-proxmox-pbs/                  # exporter Go Proxmox Backup Server (otex-proxmox-pbs 0.1.0)
+│   ├── cmd/otex-proxmox-pbs/
+│   ├── internal/{client,collector,config,contract,exporter}/
+│   ├── contract/                # proxmox_pbs.inventory.v1.0.0
 │   ├── examples/                # config.json e unit systemd
 │   ├── CHANGELOG.md
 │   ├── RELEASE_NOTES.md
@@ -76,13 +92,15 @@ Diretórios com apenas `.md` são catálogos de métricas e requisitos; implemen
 
 ## Nomes oficiais dos exporters
 
-Todo exporter segue o padrão `otex-<tecnologia>`. A regra completa está em [`docs/standards/naming.md`](docs/standards/naming.md). Diretórios, binários e tags atuais podem permanecer curtos por compatibilidade, mas documentação, contratos, releases e catálogos usam sempre o nome oficial.
+Todo exporter segue o padrão `otex-<tecnologia>`. A regra completa está em [`docs/standards/naming.md`](docs/standards/naming.md). O catálogo completo de tecnologias está em [`docs/standards/zabbix-technology-catalog.md`](docs/standards/zabbix-technology-catalog.md). Diretórios, módulos Go, binários, tags, documentação, contratos e releases usam sempre o nome oficial.
 
 | Nome oficial | Diretório | Estado |
 | --- | --- | --- |
-| `otex-gglobal` | `graphon/` | ativo, binário legado `gg-exporter` |
-| `otex-podman` | `podman/` | ativo |
-| `otex-linux` | `linux/` | ativo |
+| `otex-gglobal` | `otex-gglobal/` | ativo |
+| `otex-podman` | `otex-podman/` | ativo |
+| `otex-linux` | `otex-linux/` | ativo |
+| `otex-proxmox-ve` | `otex-proxmox-ve/` | ativo |
+| `otex-proxmox-pbs` | `otex-proxmox-pbs/` | ativo |
 | `otex-nginx` | reservado | planejado |
 | `otex-jmx` | reservado | planejado |
 | `otex-postgres` | reservado | planejado |
@@ -94,7 +112,7 @@ Todo exporter segue o padrão `otex-<tecnologia>`. A regra completa está em [`d
 
 ## Build local
 
-Requisitos: Go 1.23+ para os módulos novos. O módulo `graphon` declara `go 1.25.0` em seu `go.mod`. Os módulos Podman e Linux usam um `replace` local para o SDK, então não é preciso publicá-lo antes de compilar.
+Requisitos: Go 1.23+ para os módulos novos. O módulo `otex-gglobal` declara `go 1.25.0` em seu `go.mod`. Os módulos Podman e Linux usam um `replace` local para o SDK, então não é preciso publicá-lo antes de compilar.
 
 SDK Go compartilhado:
 
@@ -109,8 +127,8 @@ Para o exporter Podman:
 ```bash
 cd podman
 go test -race ./...
-go build -o podman-exporter ./cmd/podman-exporter
-./podman-exporter -version
+go build -o otex-podman ./cmd/otex-podman
+./otex-podman -version
 ```
 
 Para o exporter Linux:
@@ -118,16 +136,16 @@ Para o exporter Linux:
 ```bash
 cd linux
 go test -race ./...
-go build -o linux-exporter ./cmd/linux-exporter
-./linux-exporter -version
+go build -o otex-linux ./cmd/otex-linux
+./otex-linux -version
 ```
 
 Para o exporter Graphon:
 
 ```bash
-cd graphon
+cd otex-gglobal
 go mod tidy
-go build -o gg-exporter ./cmd/exporter
+go build -o otex-gglobal ./cmd/otex-gglobal
 ```
 
 Para o scaffolding OTEL:
@@ -145,12 +163,15 @@ Cada módulo é versionado e publicado de forma independente, com changelog e no
 | Módulo | Tag | Conteúdo publicado |
 | --- | --- | --- |
 | SDK Go | `sdk/go/vX.Y.Z` | código-fonte em arquivo, `checksums.txt` (SHA-256) e changelog; não há binário |
-| Podman | `podman/vX.Y.Z` | binários `podman-exporter-linux-amd64` e `podman-exporter-linux-arm64`, `checksums.txt`, changelog e release notes |
-| Linux | `linux/vX.Y.Z` | binários `linux-exporter-linux-amd64` e `linux-exporter-linux-arm64`, `checksums.txt`, changelog e release notes |
+| goglobal | `otex-gglobal/vX.Y.Z` | binários `otex-gglobal` e `otex-gglobal.exe`, `checksums.txt`, changelog e release notes |
+| Podman | `otex-podman/vX.Y.Z` | binários `otex-podman-linux-amd64` e `otex-podman-linux-arm64`, `checksums.txt`, changelog e release notes |
+| Linux | `otex-linux/vX.Y.Z` | binários `otex-linux-amd64` e `otex-linux-arm64`, `checksums.txt`, changelog e release notes |
+| Proxmox VE | `otex-proxmox-ve/vX.Y.Z` | binários `otex-proxmox-ve-linux-amd64` e `otex-proxmox-ve-linux-arm64`, `checksums.txt`, changelog e release notes |
+| Proxmox Backup Server | `otex-proxmox-pbs/vX.Y.Z` | binários `otex-proxmox-pbs-linux-amd64` e `otex-proxmox-pbs-linux-arm64`, `checksums.txt`, changelog e release notes |
 
-Uma mudança `MAJOR` no contrato exige nova versão do módulo e atualização dos consumidores; mudanças `MINOR` e `PATCH` preservam os consumidores existentes. As versões atuais são SDK Go `0.1.0`, Podman `0.2.0` (contrato `podman.inventory.v2.0.0`) e Linux `0.1.0` (contrato `linux.inventory.v1.0.0`).
+Uma mudança `MAJOR` no contrato exige nova versão do módulo e atualização dos consumidores; mudanças `MINOR` e `PATCH` preservam os consumidores existentes. As versões atuais são SDK Go `0.1.0`, `otex-gglobal` `0.1.0`, `otex-podman` `0.3.0` (contrato `podman.inventory.v2.0.0`), `otex-linux` `0.2.0` (contrato `linux.inventory.v1.0.0`), `otex-proxmox-ve` `0.1.0` (contrato `proxmox_ve.inventory.v1.0.0`) e `otex-proxmox-pbs` `0.1.0` (contrato `proxmox_pbs.inventory.v1.0.0`).
 
-Os workflows em `.github/workflows/` e `graphon/.github/workflows/` geram os binários Linux/Windows e publicam as releases. Não há dependência de ARGO CD ou Kubernetes no ambiente de produção atual.
+Os workflows em `.github/workflows/` geram os binários Linux/Windows e publicam as releases. Não há dependência de ARGO CD ou Kubernetes no ambiente de produção atual.
 
 ## Compatibilidade
 

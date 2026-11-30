@@ -1,0 +1,22 @@
+[Unit]
+Description=OTEX Podman Exporter
+Documentation=https://github.com/rsdenck/otex/tree/main/podman
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=otex
+Group=otex
+EnvironmentFile=-/etc/otex/podman.env
+ExecStart=/usr/local/bin/otex-podman --config /etc/otex/otex-podman/config.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/run/podman /var/lib/podman
+
+[Install]
+WantedBy=multi-user.target

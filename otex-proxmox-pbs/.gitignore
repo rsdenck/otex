@@ -1,0 +1,4 @@
+/otex-proxmox-pbs
+*.test
+*.out
+.env

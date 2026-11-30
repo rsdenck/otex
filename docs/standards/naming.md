@@ -1,26 +1,28 @@
-# Padrão de nomenclatura dos exporters OTEX
+# Padrao de nomenclatura dos exporters OTEX
 
-Esta convenção é obrigatória para nomes lógicos de exporters, documentação, contratos, releases e catálogos do repositório `rsdenck/otex`.
+Esta convencao e obrigatoria para nomes logicos, diretorios, modulos Go, binarios, tags, documentacao, contratos, releases e catalogos do repositorio `rsdenck/otex`.
 
-## Regra canônica
+## Regra canonica
 
 Todo exporter OTEX possui nome oficial no formato `otex-<tecnologia>`.
 
-| Elemento | Padrão | Exemplo |
+| Elemento | Padrao | Exemplo |
 | --- | --- | --- |
-| Nome lógico | `otex-<tecnologia>` | `otex-podman` |
-| Identificador de origem | igual ao nome lógico | `source=otex-podman` |
-| Título do README | nome lógico | `# otex-podman` |
-| Notas de release | nome lógico e versão | `otex-podman 0.2.0` |
+| Nome logico | `otex-<tecnologia>` | `otex-podman` |
+| Diretorio | `otex-<tecnologia>/` | `otex-podman/` |
+| Modulo Go | `github.com/rsdenck/otex/otex-<tecnologia>` | `github.com/rsdenck/otex/otex-podman` |
+| Binario | `otex-<tecnologia>` | `otex-podman` |
+| Tag de release | `otex-<tecnologia>/vX.Y.Z` | `otex-podman/v0.3.0` |
+| Campo `source` | igual ao nome logico | `source=otex-podman` |
 
 Regras:
 
-- usar apenas letras minúsculas, dígitos e hífen;
+- usar apenas letras minusculas, digitos e hifen;
 - iniciar sempre com `otex-`;
-- usar o nome da tecnologia monitorada, não o nome do backend;
-- manter o mesmo nome em README, contrato, changelog, release notes e catálogo;
-- não criar apelidos diferentes para a mesma tecnologia sem justificativa arquitetural;
-- não usar o nome do repositório consumidor como parte do nome do exporter.
+- usar o nome da tecnologia monitorada, nao o nome do backend;
+- manter o mesmo nome em README, contrato, changelog, release notes e catalogo;
+- nao criar apelidos diferentes para a mesma tecnologia sem justificativa arquitetural;
+- nao usar o nome do repositorio consumidor como parte do nome do exporter.
 
 ## Exemplos oficiais
 
@@ -29,28 +31,31 @@ Regras:
 | `otex-gglobal` | goglobal | ativo |
 | `otex-podman` | Podman | ativo |
 | `otex-linux` | Linux e RHEL | ativo |
+| `otex-proxmox-ve` | Proxmox VE | ativo |
+| `otex-proxmox-pbs` | Proxmox Backup Server | ativo |
+| `otex-traefik` | Traefik | reservado |
+| `otex-springboot` | Spring Boot | reservado |
 | `otex-nginx` | Nginx | reservado |
 | `otex-jmx` | JMX | reservado |
 | `otex-postgres` | PostgreSQL | reservado |
-| `otex-ceph` | Ceph | planejado |
-| `otex-docker` | Docker | planejado |
-| `otex-kubernetes` | Kubernetes | planejado |
-| `otex-proxmox-ve` | Proxmox VE | planejado |
-| `otex-proxmox-pbs` | Proxmox Backup Server | planejado |
 
-Estado `reservado` significa que o nome canônico está definido, mas o módulo ainda não foi implementado. Estado `planejado` indica correspondência futura sem contrato publicado. Nenhum desses estados autoriza métricas inventadas.
+O catálogo completo por tecnologia está em [`zabbix-technology-catalog.md`](zabbix-technology-catalog.md).
 
-## Módulos existentes
+Estado `reservado` significa que o nome canonico esta definido, mas o modulo ainda nao foi implementado. Nenhum nome reservado autoriza metricas inventadas.
 
-Por compatibilidade com releases já publicadas, os módulos atuais mantêm diretórios, caminhos de módulo Go, binários e tags curtos. O nome lógico oficial continua sendo `otex-*`.
+## Modulos ativos
 
-| Nome oficial | Diretório | Módulo Go | Binário | Tag |
+| Nome oficial | Diretorio | Modulo Go | Binario | Tag atual |
 | --- | --- | --- | --- | --- |
-| `otex-podman` | `podman/` | `github.com/rsdenck/otex/podman` | `podman-exporter` | `podman/vX.Y.Z` |
-| `otex-linux` | `linux/` | `github.com/rsdenck/otex/linux` | `linux-exporter` | `linux/vX.Y.Z` |
-| `otex-gglobal` | `graphon/` | `github.com/otex/gg-exporter` | `gg-exporter` | `graphon/vX.Y.Z` |
+| `otex-gglobal` | `otex-gglobal/` | `github.com/rsdenck/otex/otex-gglobal` | `otex-gglobal` | `otex-gglobal/v0.1.0` |
+| `otex-podman` | `otex-podman/` | `github.com/rsdenck/otex/otex-podman` | `otex-podman` | `otex-podman/v0.3.0` |
+| `otex-linux` | `otex-linux/` | `github.com/rsdenck/otex/otex-linux` | `otex-linux` | `otex-linux/v0.2.0` |
+| `otex-proxmox-ve` | `otex-proxmox-ve/` | `github.com/rsdenck/otex/otex-proxmox-ve` | `otex-proxmox-ve` | `otex-proxmox-ve/v0.1.0` |
+| `otex-proxmox-pbs` | `otex-proxmox-pbs/` | `github.com/rsdenck/otex/otex-proxmox-pbs` | `otex-proxmox-pbs` | `otex-proxmox-pbs/v0.1.0` |
 
-Novos módulos devem usar o padrão completo desde a primeira release:
+O SDK Go compartilhado permanece em `sdk/go/` com o modulo `github.com/rsdenck/otex/sdk/go`. Ele e uma biblioteca, nao um exporter, e por isso nao usa o prefixo `otex-`.
+
+## Estrutura obrigatoria de um modulo
 
 ```text
 otex-<tecnologia>/
@@ -60,13 +65,16 @@ otex-<tecnologia>/
 ├── examples/
 ├── README.md
 ├── CHANGELOG.md
-└── RELEASE_NOTES.md
+├── RELEASE_NOTES.md
+└── VERSION
 ```
-
-Para novos módulos, o caminho do módulo Go deve ser `github.com/rsdenck/otex/otex-<tecnologia>`, o binário deve se chamar `otex-<tecnologia>` e a tag de release deve seguir `otex-<tecnologia>/vX.Y.Z`.
 
 ## Contrato de telemetria
 
-O campo `source` do lote é sempre o nome oficial `otex-<tecnologia>`. Um módulo não deve publicar dados com um apelido diferente do declarado em seu README e contrato.
+O campo `source` do lote e sempre o nome oficial `otex-<tecnologia>`. Um modulo nao deve publicar dados com um apelido diferente do declarado em seu README e contrato.
 
-Mudanças no nome oficial são incompatíveis e exigem nova versão major do contrato de telemetria do módulo.
+Mudancas no nome oficial sao incompativeis e exigem nova versao major do modulo.
+
+## Tags antigas
+
+As tags `graphon/v*`, `podman/v*`, `linux/v*` e `sdk/go/v*` permanecem no historico do GitHub somente para rollback das versoes anteriores a padronizacao. Novos consumidores devem usar exclusivamente as tags `otex-*/v*`.

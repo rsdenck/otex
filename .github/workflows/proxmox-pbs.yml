@@ -1,0 +1,116 @@
+name: otex-proxmox-pbs
+
+on:
+  push:
+    paths:
+      - "otex-proxmox-pbs/**"
+      - "sdk/go/**"
+      - ".github/workflows/proxmox-pbs.yml"
+    tags:
+      - "otex-proxmox-pbs/v*"
+  pull_request:
+    paths:
+      - "otex-proxmox-pbs/**"
+      - "sdk/go/**"
+      - ".github/workflows/proxmox-pbs.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: otex-proxmox-pbs
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: otex-proxmox-pbs/go.mod
+          cache: false
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test with race detector
+        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
+
+  build:
+    name: build ${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    needs: test
+    defaults:
+      run:
+        working-directory: otex-proxmox-pbs
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            output: otex-proxmox-pbs-linux-amd64
+          - goos: linux
+            goarch: arm64
+            output: otex-proxmox-pbs-linux-arm64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: otex-proxmox-pbs/go.mod
+          cache: false
+
+      - name: Build static binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w" -o "dist/${{ matrix.output }}" ./cmd/otex-proxmox-pbs
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: otex-proxmox-pbs-${{ matrix.goarch }}
+          path: otex-proxmox-pbs/dist/*
+          if-no-files-found: error
+
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    needs: [test, build]
+    if: startsWith(github.ref, 'refs/tags/otex-proxmox-pbs/v')
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: otex-proxmox-pbs-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: cd dist && sha256sum * > checksums.txt
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: otex-proxmox-pbs/RELEASE_NOTES.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/*

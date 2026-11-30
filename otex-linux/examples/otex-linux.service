@@ -1,0 +1,17 @@
+[Unit]
+Description=OTEX Linux exporter
+After=network.target
+
+[Service]
+Type=simple
+Environment=OTEX_LINUX_CONFIG=/etc/otex/linux.json
+ExecStart=/usr/local/bin/otex-linux -config ${OTEX_LINUX_CONFIG}
+Restart=always
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/proc /sys /etc
+RuntimeDirectory=otex
+
+[Install]
+WantedBy=multi-user.target

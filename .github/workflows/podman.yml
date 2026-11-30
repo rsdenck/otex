@@ -1,16 +1,16 @@
-name: podman
+name: otex-podman
 
 on:
   push:
     paths:
-      - "podman/**"
+      - "otex-podman/**"
       - "sdk/go/**"
       - ".github/workflows/podman.yml"
     tags:
-      - "podman/v*"
+      - "otex-podman/v*"
   pull_request:
     paths:
-      - "podman/**"
+      - "otex-podman/**"
       - "sdk/go/**"
       - ".github/workflows/podman.yml"
 
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: podman
+        working-directory: otex-podman
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,7 +31,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: podman/go.mod
+          go-version-file: otex-podman/go.mod
           cache: false
 
       - name: Check formatting
@@ -49,17 +49,17 @@ jobs:
     needs: test
     defaults:
       run:
-        working-directory: podman
+        working-directory: otex-podman
     strategy:
       fail-fast: false
       matrix:
         include:
           - goos: linux
             goarch: amd64
-            output: podman-exporter-linux-amd64
+            output: otex-podman-linux-amd64
           - goos: linux
             goarch: arm64
-            output: podman-exporter-linux-arm64
+            output: otex-podman-linux-arm64
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -67,7 +67,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: podman/go.mod
+          go-version-file: otex-podman/go.mod
           cache: false
 
       - name: Build static binary
@@ -77,20 +77,20 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
         run: |
           mkdir -p dist
-          go build -trimpath -ldflags="-s -w" -o "dist/${{ matrix.output }}" ./cmd/podman-exporter
+          go build -trimpath -ldflags="-s -w" -o "dist/${{ matrix.output }}" ./cmd/otex-podman
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: podman-${{ matrix.goarch }}
-          path: podman/dist/*
+          name: otex-podman-${{ matrix.goarch }}
+          path: otex-podman/dist/*
           if-no-files-found: error
 
   release:
     name: release
     runs-on: ubuntu-latest
     needs: [test, build]
-    if: startsWith(github.ref, 'refs/tags/podman/v')
+    if: startsWith(github.ref, 'refs/tags/otex-podman/v')
     permissions:
       contents: write
     steps:
@@ -100,7 +100,7 @@ jobs:
       - name: Download binaries
         uses: actions/download-artifact@v4
         with:
-          pattern: podman-*
+          pattern: otex-podman-*
           path: dist
           merge-multiple: true
 
@@ -110,7 +110,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          body_path: podman/RELEASE_NOTES.md
+          body_path: otex-podman/RELEASE_NOTES.md
           fail_on_unmatched_files: true
           files: |
             dist/*

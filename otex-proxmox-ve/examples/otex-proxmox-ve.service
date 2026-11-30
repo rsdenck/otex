@@ -1,0 +1,22 @@
+[Unit]
+Description=OTEX Proxmox VE Exporter
+Documentation=https://github.com/rsdenck/otex/tree/main/otex-proxmox-ve
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=otex
+Group=otex
+EnvironmentFile=-/etc/otex/proxmox-ve.env
+ExecStart=/usr/local/bin/otex-proxmox-ve --config /etc/otex/otex-proxmox-ve/config.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/otex-proxmox-ve
+
+[Install]
+WantedBy=multi-user.target

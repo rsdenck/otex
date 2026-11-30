@@ -1,0 +1,102 @@
+{
+  "endpoint": "https://pbs.example.internal:8007",
+  "api_root": "/api2/json",
+  "interval_seconds": 60,
+  "timeout_seconds": 10,
+  "cache_ttl_seconds": 30,
+  "host_name": "pbs-node-01",
+  "log_level": "info",
+  "retry": {
+    "max_attempts": 3,
+    "initial_backoff_ms": 200,
+    "max_backoff_ms": 5000
+  },
+  "tls": {
+    "ca_file": "/etc/ssl/certs/ca-certificates.crt",
+    "cert_file": "",
+    "key_file": "",
+    "insecure_skip_verify": false,
+    "min_version": "1.2"
+  },
+  "auth": {
+    "token_env": "OTEX_PROXMOX_PBS_API_TOKEN",
+    "token_file": ""
+  },
+  "collectors": {
+    "version": true,
+    "datastores": true,
+    "datastore_status": true,
+    "namespaces": true,
+    "groups": true,
+    "snapshots": true,
+    "chunks": true,
+    "tasks": true,
+    "nodes": true,
+    "node_status": true,
+    "disks": true,
+    "network": true,
+    "services": true,
+    "access": true,
+    "certificates": true,
+    "config": true,
+    "subscription": true,
+    "metrics": true,
+    "remotes": true,
+    "sync_jobs": true,
+    "verify_jobs": true,
+    "tape": true,
+    "max_datastores": 100,
+    "max_namespaces": 50,
+    "max_groups_per_datastore": 100,
+    "max_snapshots_per_datastore": 200,
+    "max_tasks": 200,
+    "max_items_per_endpoint": 200
+  },
+  "filters": {
+    "datastore_include": ".*",
+    "datastore_exclude": "",
+    "node_include": ".*",
+    "node_exclude": ""
+  },
+  "exporters": {
+    "zabbix": {
+      "enabled": true,
+      "server": "127.0.0.1:10051",
+      "host": "pbs-node-01",
+      "tls": false,
+      "tls_ca_file": "",
+      "tls_insecure_skip_verify": false,
+      "batch_size": 100
+    },
+    "json": {
+      "enabled": false,
+      "path": "stdout",
+      "ndjson": false
+    },
+    "http": {
+      "enabled": false,
+      "url": "",
+      "headers": {}
+    },
+    "prometheus": {
+      "enabled": false,
+      "listen": "127.0.0.1:9099",
+      "path": "/metrics"
+    },
+    "otlp": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    },
+    "otlp_logs": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    },
+    "otlp_traces": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    }
+  }
+}

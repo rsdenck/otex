@@ -1,0 +1,10 @@
+# Binaries and local build output
+/otex-proxmox-ve
+/dist/
+coverage.out
+*.test
+
+# Local secrets
+*.env
+token
+token.txt

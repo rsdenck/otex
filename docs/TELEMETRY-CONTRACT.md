@@ -89,7 +89,7 @@ Lote normalizado publicado para o backend escolhido
 | `otex-podman` `0.2.0` | `podman.inventory.v2.0.0` | `host`, `container`, `container_interface`, `container_process`, `pod`, `pod_process`, `image`, `volume`, `network`, `event`, `secret`, `config`; descobertas incluem `container_fs_change` e `network_subnet` |
 | `otex-linux` `0.1.0` | `linux.inventory.v1.0.0` | `host`, `process`, `interface`, `block_device`, `filesystem`, `cgroup`, `cgroup_io_device`; descobertas incluem `systemd_unit` |
 
-O catálogo completo do módulo Podman está em [`../podman/contract/README.md`](../podman/contract/README.md); o do módulo Linux está no README de `linux/`. O mesmo lote pode ser enviado a OTLP, Prometheus, Zabbix APM, Coroot ou HTTP/JSON sem alterar a forma do contrato.
+O catálogo completo do módulo Podman está em [`../otex-podman/contract/README.md`](../otex-podman/contract/README.md); o do módulo Linux está no README de `otex-linux/`. O mesmo lote pode ser enviado a OTLP, Prometheus, Zabbix APM, Coroot ou HTTP/JSON sem alterar a forma do contrato.
 
 ## Regras de acoplamento
 

@@ -1,11 +1,10 @@
-name: CI / Release (OTEX - gg-exporter)
+name: CI / Release (OTEX - otex-gglobal)
 
 on:
   push:
     branches: [main]
     tags:
-      - "graphon/v*"
-      - "gg-exporter/v*"
+      - "otex-gglobal/v*"
   pull_request:
     branches: [main]
 
@@ -22,28 +21,28 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version-file: graphon/go.mod
+          go-version-file: otex-gglobal/go.mod
           cache: false
 
       - name: Build Linux binary
-        working-directory: graphon
-        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o gg-exporter ./cmd/exporter
+        working-directory: otex-gglobal
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o otex-gglobal ./cmd/otex-gglobal
 
       - name: Build Windows binary
-        working-directory: graphon
-        run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o gg-exporter.exe ./cmd/exporter
+        working-directory: otex-gglobal
+        run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o otex-gglobal.exe ./cmd/otex-gglobal
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: gg-exporter-binaries
+          name: otex-gglobal-binaries
           path: |
-            graphon/gg-exporter
-            graphon/gg-exporter.exe
+            otex-gglobal/otex-gglobal
+            otex-gglobal/otex-gglobal.exe
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/otex-gglobal/v')
     runs-on: ubuntu-latest
     needs: build
     permissions:
@@ -55,7 +54,7 @@ jobs:
       - name: Download binaries
         uses: actions/download-artifact@v4
         with:
-          name: gg-exporter-binaries
+          name: otex-gglobal-binaries
           path: dist
 
       - name: Generate checksums
@@ -64,7 +63,7 @@ jobs:
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: otex-gglobal/RELEASE_NOTES.md
           fail_on_unmatched_files: true
           files: |
             dist/*

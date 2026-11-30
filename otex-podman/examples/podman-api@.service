@@ -1,0 +1,18 @@
+[Unit]
+Description=Podman API Service for UID %i
+Documentation=man:podman-system-service(1)
+After=network.target
+
+[Service]
+Type=simple
+User=%i
+Group=%i
+Environment=XDG_RUNTIME_DIR=/run/user/%i
+RuntimeDirectory=podman
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/podman system service --time=0 unix:///run/user/%i/otex-podman/podman.sock
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

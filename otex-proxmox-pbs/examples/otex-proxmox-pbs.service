@@ -1,0 +1,26 @@
+[Unit]
+Description=OTEX Proxmox Backup Server Exporter
+Documentation=https://github.com/rsdenck/otex/tree/main/otex-proxmox-pbs
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=otex
+Group=otex
+EnvironmentFile=-/etc/otex/proxmox-pbs.env
+ExecStart=/usr/local/bin/otex-proxmox-pbs --config /etc/otex/proxmox-pbs.json
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTasks=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/otex-proxmox-pbs
+
+[Install]
+WantedBy=multi-user.target
