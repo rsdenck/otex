@@ -1,5 +1,5 @@
 # Dockerfile para otex-podman
-# Build multi-stage: compila em Go, executa em imagem mínima
+# Build multi-stage: compila em Go, executa em imagem mínima Alpine
 
 FROM golang:1.21-alpine AS builder
 
@@ -29,11 +29,11 @@ RUN addgroup -g 1000 otex && \
 
 USER otex
 
-# Expor porta do agente
+# Expor porta do agente HTTP
 EXPOSE 9595
 
 # Entrypoint com tini para gerenciamento de sinais
 ENTRYPOINT ["/sbin/tini", "--", "/bin/otex-podman"]
 
 # Argumentos padrão
-CMD ["-listen", ":9595", "-socket", "/run/podman/podman.sock"]
+CMD ["-listen", ":9595", "-config", "/etc/otex-podman/config.yaml"]

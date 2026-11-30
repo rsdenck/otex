@@ -1,214 +1,334 @@
 // Copyright (c) 2026 rsdenck
-// Exportador de telemetria para ClickHouse e Zabbix
-// Suporta exportação de métricas, traces e logs para o Zabbix 8 APM
+// Exporter principal - orquestra coleta e exportação de telemetria
 
 package exporter
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
 	"fmt"
-	"log"
-	"net/http"
+	"log/slog"
 	"time"
 
 	"otex-podman/internal/collector"
-	_ "github.com/ClickHouse/clickhouse-go"
+	"otex-podman/internal/config"
+	"otex-podman/internal/contract"
+	"otex-podman/internal/podman"
+	"otex-podman/internal/discovery"
+	"otex-podman/internal/telemetry"
 )
 
-// Exporter é a interface para exportação de telemetria
-type Exporter interface {
-	Export(ctx context.Context, metrics *collector.MetricCollection) error
-	Health(ctx context.Context) error
+// Exporter orquestra a coleta e exportação de telemetria
+type Exporter struct {
+	cfg      *config.Config
+	logger   *slog.Logger
+	client   *podman.Client
+	otel     *telemetry.OTELManager
+	otlp     *OTLPExporter
+	metrics  *collector.MetricsCollector
+	logs     *collector.LogsCollector
+	events   *collector.EventsCollector
+	network  *collector.NetworkCollector
+	resource *collector.ResourceCollector
+	disc     *discovery.Discovery
+	running  bool
 }
 
-// ClickHouse exporta métricas para o ClickHouse (usado pelo Zabbix 8 APM)
-type ClickHouse struct {
-	url      string
-	database string
-	user     string
-	password string
-	db       *sql.DB
-}
-
-// NewClickHouse cria um novo exportador para ClickHouse
-func NewClickHouse(url, database, user, password string) *ClickHouse {
-	return &ClickHouse{
-		url:      url,
-		database: database,
-		user:     user,
-		password: password,
+// New cria um novo exporter
+func New(cfg *config.Config, logger *slog.Logger) (*Exporter, error) {
+	client, err := podman.New(cfg.Podman.SocketPath, logger)
+	if err != nil {
+		return nil, fmt.Errorf("criar cliente Podman: %w", err)
 	}
+
+	otelMgr := telemetry.New(&cfg.OTLP, logger)
+	if err := otelMgr.Setup(context.Background()); err != nil {
+		logger.Warn("falha ao configurar OpenTelemetry, continuando sem OTLP", "error", err)
+	}
+
+	return &Exporter{
+		cfg:      cfg,
+		logger:   logger,
+		client:   client,
+		otel:     otelMgr,
+		otlp:     NewOTLP(&cfg.OTLP, logger),
+		metrics:  collector.NewMetrics(client, logger),
+		logs:     collector.NewLogs(client, logger),
+		events:   collector.NewEvents(client, logger),
+		network:  collector.NewNetwork(client, logger),
+		resource: collector.NewResource(logger),
+		disc:     discovery.New(client, logger, &cfg.Discovery, cfg.HostID, cfg.HostName),
+	}, nil
 }
 
-// Export exporta métricas para o ClickHouse
-func (ch *ClickHouse) Export(ctx context.Context, metrics *collector.MetricCollection) error {
-	if ch.db == nil {
-		if err := ch.connect(); err != nil {
-			return fmt.Errorf("erro ao conectar ClickHouse: %w", err)
+// Start inicia o loop de coleta e exportação
+func (e *Exporter) Start(ctx context.Context) error {
+	e.running = true
+	defer func() { e.running = false }()
+
+	// Descoberta inicial
+	if err := e.discover(ctx); err != nil {
+		e.logger.Warn("descoberta inicial falhou", "error", err)
+	}
+
+	// Tickers para coleta periódica
+	metricsTicker := time.NewTicker(time.Duration(e.cfg.Metrics.IntervalSeconds) * time.Second)
+	logsTicker := time.NewTicker(time.Duration(e.cfg.Logs.IntervalSeconds) * time.Second)
+	eventsTicker := time.NewTicker(time.Duration(e.cfg.Events.IntervalSeconds) * time.Second)
+	networkTicker := time.NewTicker(time.Duration(e.cfg.Network.IntervalSeconds) * time.Second)
+	resourceTicker := time.NewTicker(time.Duration(e.cfg.Resource.IntervalSeconds) * time.Second)
+	discoveryTicker := time.NewTicker(time.Duration(e.cfg.Discovery.IntervalSeconds) * time.Second)
+
+	defer metricsTicker.Stop()
+	defer logsTicker.Stop()
+	defer eventsTicker.Stop()
+	defer networkTicker.Stop()
+	defer resourceTicker.Stop()
+	defer discoveryTicker.Stop()
+
+	// Coleta inicial
+	if err := e.collectAndExport(ctx); err != nil {
+		e.logger.Warn("coleta inicial falhou", "error", err)
+	}
+
+	for {
+		select {
+		case <-ctx.Done():
+			e.logger.Info("contexto cancelado, encerrando exporter")
+			return nil
+		case <-metricsTicker.C:
+			if err := e.collectMetrics(ctx); err != nil {
+				e.logger.Warn("coleta de metricas falhou", "error", err)
+			}
+		case <-logsTicker.C:
+			if err := e.collectLogs(ctx); err != nil {
+				e.logger.Warn("coleta de logs falhou", "error", err)
+			}
+		case <-eventsTicker.C:
+			if err := e.collectEvents(ctx); err != nil {
+				e.logger.Warn("coleta de eventos falhou", "error", err)
+			}
+		case <-networkTicker.C:
+			if err := e.collectNetwork(ctx); err != nil {
+				e.logger.Warn("coleta de rede falhou", "error", err)
+			}
+		case <-resourceTicker.C:
+			if err := e.collectResource(ctx); err != nil {
+				e.logger.Warn("coleta de recursos falhou", "error", err)
+			}
+		case <-discoveryTicker.C:
+			if err := e.discover(ctx); err != nil {
+				e.logger.Warn("descoberta falhou", "error", err)
+			}
 		}
 	}
+}
 
-	// Inserir métricas na tabela otel_metrics_sum
-	for _, m := range metrics.Metrics {
-		query := `
-			INSERT INTO zabbix.otel_metrics_sum (
-				timestamp, hostname, container_id, container_name,
-				metric_name, metric_value, metric_type, metric_unit
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		`
-		_, err := ch.db.ExecContext(ctx, query,
-			m.Timestamp, metrics.Hostname, m.ContainerID, m.ContainerName,
-			m.Name, m.Value, m.Type, m.Unit,
-		)
-		if err != nil {
-			log.Printf("Erro ao inserir métrica %s: %v", m.Name, err)
+// collectAndExport executa coleta completa e exportação
+func (e *Exporter) collectAndExport(ctx context.Context) error {
+	containers, err := e.client.ListContainers(ctx)
+	if err != nil {
+		return fmt.Errorf("listar containers: %w", err)
+	}
+
+	for _, container := range containers {
+		containerName := container.CleanName()
+		if e.shouldSkipContainer(containerName) {
 			continue
 		}
+
+		// Coletar métricas
+		if e.cfg.Metrics.Enabled {
+			batch, err := e.metrics.Collect(ctx, container.ID, containerName)
+			if err != nil {
+				e.logger.Warn("falha ao coletar metricas", "container", containerName, "error", err)
+				continue
+			}
+			if err := e.otlp.Export(ctx, batch); err != nil {
+				e.logger.Warn("falha ao exportar metricas", "container", containerName, "error", err)
+			}
+		}
 	}
 
-	log.Printf("Exportadas %d métricas para ClickHouse", len(metrics.Metrics))
 	return nil
 }
 
-// Health verifica a conexão com o ClickHouse
-func (ch *ClickHouse) Health(ctx context.Context) error {
-	if ch.db == nil {
-		return ch.connect()
-	}
-	return ch.db.PingContext(ctx)
-}
-
-func (ch *ClickHouse) connect() error {
-	dsn := fmt.Sprintf("tcp://%s?database=%s&user=%s&password=%s&compress=true",
-		ch.url, ch.database, ch.user, ch.password)
-
-	db, err := sql.Open("clickhouse", dsn)
+// collectMetrics coleta métricas de todos os containers
+func (e *Exporter) collectMetrics(ctx context.Context) error {
+	containers, err := e.client.ListContainers(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("listar containers: %w", err)
 	}
 
-	// Testar conexão
-	if err := db.Ping(); err != nil {
-		db.Close()
-		return err
+	for _, container := range containers {
+		containerName := container.CleanName()
+		if e.shouldSkipContainer(containerName) {
+			continue
+		}
+
+		batch, err := e.metrics.Collect(ctx, container.ID, containerName)
+		if err != nil {
+			e.logger.Debug("falha ao coletar metricas", "container", containerName, "error", err)
+			continue
+		}
+		if err := e.otlp.Export(ctx, batch); err != nil {
+			e.logger.Warn("falha ao exportar metricas", "container", containerName, "error", err)
+		}
 	}
 
-	// Criar tabela se não existir
-	createTable := `
-		CREATE TABLE IF NOT EXISTS zabbix.otel_metrics_sum (
-			timestamp DateTime64(3),
-			hostname String,
-			container_id String,
-			container_name String,
-			metric_name String,
-			metric_value Float64,
-			metric_type String,
-			metric_unit String
-		) ENGINE = MergeTree()
-		PARTITION BY toYYYYMM(timestamp)
-		ORDER BY (timestamp, container_id, metric_name)
-		TTL timestamp + INTERVAL 30 DAY
-	`
-	if _, err := db.Exec(createTable); err != nil {
-		db.Close()
-		return fmt.Errorf("erro ao criar tabela: %w", err)
-	}
-
-	ch.db = db
-	log.Println("Conectado ao ClickHouse com sucesso")
 	return nil
 }
 
-// Nop é um exportador que não faz nada (para modo sem ClickHouse)
-type Nop struct{}
-
-// NewNop cria um exportador Nop
-func NewNop() *Nop {
-	return &Nop{}
-}
-
-// Export não faz nada
-func (n *Nop) Export(ctx context.Context, metrics *collector.MetricCollection) error {
-	log.Printf("Modo Nop: %d métricas coletadas mas não exportadas", len(metrics.Metrics))
-	return nil
-}
-
-// Health sempre retorna nil
-func (n *Nop) Health(ctx context.Context) error {
-	return nil
-}
-
-// ZabbixHTTP exporta métricas para o Zabbix via HTTP Agent (push)
-// Pode ser usado como alternativa ao ClickHouse
-type ZabbixHTTP struct {
-	url    string
-	token  string
-	client *http.Client
-}
-
-// NewZabbixHTTP cria um novo exportador para Zabbix via HTTP
-func NewZabbixHTTP(url, token string) *ZabbixHTTP {
-	return &ZabbixHTTP{
-		url: url,
-		token: token,
-		client: &http.Client{Timeout: 30 * time.Second},
-	}
-}
-
-// Export envia métricas para o Zabbix Server/Proxy
-func (z *ZabbixHTTP) Export(ctx context.Context, metrics *collector.MetricCollection) error {
-	// Converter para formato JSON do Zabbix
-	type zabbixMetric struct {
-		Host       string  `json:"host"`
-		Key        string  `json:"key"`
-		Value      float64 `json:"value"`
-		Clock      int64   `json:"clock"`
-		Ns         int64   `json:"ns"`
+// collectLogs coleta logs de todos os containers
+func (e *Exporter) collectLogs(ctx context.Context) error {
+	if !e.cfg.Logs.Enabled {
+		return nil
 	}
 
-	var payload []zabbixMetric
-	for _, m := range metrics.Metrics {
-		payload = append(payload, zabbixMetric{
-			Host:   m.ContainerName,
-			Key:    m.Name,
-			Value:  m.Value,
-			Clock:  m.Timestamp.Unix(),
-			Ns:     m.Timestamp.UnixNano() % 1000000000,
-		})
-	}
-
-	data, err := json.Marshal(payload)
+	containers, err := e.client.ListContainers(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("listar containers: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, "POST", z.url+"/api_jsonrpc.php", data)
-	if err != nil {
-		return err
-	}
+	for _, container := range containers {
+		containerName := container.CleanName()
+		if e.shouldSkipContainer(containerName) {
+			continue
+		}
 
-	if z.token != "" {
-		req.Header.Set("Authorization", "Bearer "+z.token)
-	}
-	req.Header.Set("Content-Type", "application/json")
-
-	resp, err := z.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("erro HTTP %d do Zabbix", resp.StatusCode)
+		batch, err := e.logs.Collect(ctx, container.ID, containerName, e.cfg.Logs.Since)
+		if err != nil {
+			e.logger.Debug("falha ao coletar logs", "container", containerName, "error", err)
+			continue
+		}
+		if err := e.otlp.Export(ctx, batch); err != nil {
+			e.logger.Warn("falha ao exportar logs", "container", containerName, "error", err)
+		}
 	}
 
 	return nil
 }
 
-// Health verifica a conexão com o Zabbix
-func (z *ZabbixHTTP) Health(ctx context.Context) error {
-	// Verificação simples
+// collectEvents coleta eventos do Podman
+func (e *Exporter) collectEvents(ctx context.Context) error {
+	if !e.cfg.Events.Enabled {
+		return nil
+	}
+
+	batch, err := e.events.Collect(ctx, e.cfg.HostID, e.cfg.HostName)
+	if err != nil {
+		return fmt.Errorf("coletar eventos: %w", err)
+	}
+	if err := e.otlp.Export(ctx, batch); err != nil {
+		e.logger.Warn("falha ao exportar eventos", "error", err)
+	}
+
 	return nil
+}
+
+// collectNetwork coleta informações de rede
+func (e *Exporter) collectNetwork(ctx context.Context) error {
+	if !e.cfg.Network.Enabled {
+		return nil
+	}
+
+	batch, err := e.network.Collect(ctx, e.cfg.HostID, e.cfg.HostName)
+	if err != nil {
+		return fmt.Errorf("coletar rede: %w", err)
+	}
+	if err := e.otlp.Export(ctx, batch); err != nil {
+		e.logger.Warn("falha ao exportar rede", "error", err)
+	}
+
+	return nil
+}
+
+// collectResource coleta informações de recursos
+func (e *Exporter) collectResource(ctx context.Context) error {
+	if !e.cfg.Resource.Enabled {
+		return nil
+	}
+
+	containers, err := e.client.ListContainers(ctx)
+	if err != nil {
+		return fmt.Errorf("listar containers: %w", err)
+	}
+
+	for _, container := range containers {
+		containerName := container.CleanName()
+		if e.shouldSkipContainer(containerName) {
+			continue
+		}
+
+		batch, err := e.resource.Collect(ctx, container.ID, containerName)
+		if err != nil {
+			e.logger.Debug("falha ao coletar recursos", "container", containerName, "error", err)
+			continue
+		}
+		if err := e.otlp.Export(ctx, batch); err != nil {
+			e.logger.Warn("falha ao exportar recursos", "container", containerName, "error", err)
+		}
+	}
+
+	return nil
+}
+
+// discover executa descoberta dinâmica
+func (e *Exporter) discover(ctx context.Context) error {
+	batch, err := e.disc.Discover(ctx, e.cfg.HostID, e.cfg.HostName)
+	if err != nil {
+		return fmt.Errorf("descoberta: %w", err)
+	}
+	if err := e.otlp.Export(ctx, batch); err != nil {
+		e.logger.Warn("falha ao exportar descoberta", "error", err)
+	}
+	return nil
+}
+
+// shouldSkipContainer verifica se um container deve ser ignorado com base nos filtros
+func (e *Exporter) shouldSkipContainer(containerName string) bool {
+	// Verificar exclusões
+	for _, exclude := range e.cfg.Metrics.Containers.Exclude {
+		if containerName == exclude {
+			return true
+		}
+	}
+	// Se há filtros de nomes definidos, verificar inclusão
+	if len(e.cfg.Metrics.Containers.Names) > 0 {
+		found := false
+		for _, name := range e.cfg.Metrics.Containers.Names {
+			if containerName == name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return true
+		}
+	}
+	return false
+}
+
+// IsRunning retorna se o exporter está em execução
+func (e *Exporter) IsRunning() bool {
+	return e.running
+}
+
+// Shutdown desliga o exporter
+func (e *Exporter) Shutdown(ctx context.Context) error {
+	if e.otel != nil {
+		return e.otel.Shutdown(ctx)
+	}
+	return nil
+}
+
+// CleanName retorna o nome do container sem a barra inicial
+func (c podman.Container) CleanName() string {
+	if len(c.Names) == 0 {
+		return "unknown"
+	}
+	name := c.Names[0]
+	if len(name) > 0 && name[0] == '/' {
+		name = name[1:]
+	}
+	return name
 }

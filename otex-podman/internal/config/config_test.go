@@ -1,105 +1,64 @@
+// Copyright (c) 2026 rsdenck
+// Testes unitários para configuração
+
 package config
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
-func TestDefaultIsValidAndSafe(t *testing.T) {
-	cfg := Default()
-	if err := cfg.Validate(); err != nil {
-		t.Fatalf("default config invalid: %v", err)
+func TestDefaultConfig(t *testing.T) {
+	cfg := DefaultConfig("test-host", "test-host")
+	if cfg.HostID != "test-host" {
+		t.Errorf("host_id esperado test-host, obtido %s", cfg.HostID)
 	}
-	if cfg.Exporters.Zabbix.Enabled || cfg.Exporters.HTTP.Enabled || cfg.Exporters.Prometheus.Enabled || cfg.Exporters.OTLP.Enabled {
-		t.Fatal("no exporter should be enabled by default")
+	if cfg.HostName != "test-host" {
+		t.Errorf("host_name esperado test-host, obtido %s", cfg.HostName)
 	}
-	if cfg.TLS.InsecureSkipVerify {
-		t.Fatal("TLS verification must be enabled by default")
+	if !cfg.OTLP.Enabled {
+		t.Error("OTLP deve estar habilitado por padrão")
+	}
+	if cfg.Podman.SocketPath != "/run/podman/podman.sock" {
+		t.Errorf("socket path esperado /run/podman/podman.sock, obtido %s", cfg.Podman.SocketPath)
 	}
 }
 
-func TestLoadJSONAndEnvironmentOverrides(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.json")
-	document := `{
-  "endpoint": "http://127.0.0.1:8899",
-  "interval_seconds": 5,
-  "timeout_seconds": 3,
-  "exporters": {"zabbix": {"enabled": true, "host": "pve-node"}}
-}`
-	if err := os.WriteFile(path, []byte(document), 0o600); err != nil {
-		t.Fatal(err)
+func TestLoadFromFile(t *testing.T) {
+	// Criar arquivo YAML temporário
+	tmpDir := t.TempDir()
+	configFile := filepath.Join(tmpDir, "config.yaml")
+	content := []byte(`
+host_id: "test-host"
+host_name: "test-host"
+otlp:
+  endpoint: "10.190.90.60:4317"
+  insecure: true
+`)
+	if err := os.WriteFile(configFile, content, 0644); err != nil {
+		t.Fatalf("criar arquivo de teste: %v", err)
 	}
-	t.Setenv("OTEX_PODMAN_ZABBIX_SERVER", "zabbix.example:10051")
 
-	cfg, err := Load(path)
+	cfg, err := Load(configFile)
 	if err != nil {
-		t.Fatalf("Load failed: %v", err)
+		t.Fatalf("carregar configuração: %v", err)
 	}
-	if cfg.Endpoint != "http://127.0.0.1:8899" {
-		t.Fatalf("unexpected endpoint: %s", cfg.Endpoint)
+	if cfg.HostID != "test-host" {
+		t.Errorf("host_id esperado test-host, obtido %s", cfg.HostID)
 	}
-	if cfg.Interval != 5*time.Second || cfg.Timeout != 3*time.Second {
-		t.Fatalf("durations not materialised: %s/%s", cfg.Interval, cfg.Timeout)
+	if cfg.OTLP.Endpoint != "10.190.90.60:4317" {
+		t.Errorf("endpoint esperado 10.190.90.60:4317, obtido %s", cfg.OTLP.Endpoint)
 	}
-	if cfg.Exporters.Zabbix.Server != "zabbix.example:10051" {
-		t.Fatalf("env override failed: %s", cfg.Exporters.Zabbix.Server)
-	}
-	if !cfg.Exporters.Zabbix.Enabled || cfg.Exporters.Zabbix.Host != "pve-node" {
-		t.Fatalf("zabbix config not loaded: %#v", cfg.Exporters.Zabbix)
+	if !cfg.OTLP.Insecure {
+		t.Error("insecure deve ser true")
 	}
 }
 
-func TestValidateRejectsInvalidValues(t *testing.T) {
-	tests := []struct {
-		name   string
-		mutate func(*Config)
-	}{
-		{"empty endpoint", func(c *Config) { c.Endpoint = "" }},
-		{"bad api version", func(c *Config) { c.APIVersion = "6.0.0" }},
-		{"bad log level", func(c *Config) { c.LogLevel = "trace" }},
-		{"missing zabbix host", func(c *Config) { c.Exporters.Zabbix = ZabbixConfig{Enabled: true, Server: "x:10051"} }},
-		{"bad http url", func(c *Config) { c.Exporters.HTTP = HTTPConfig{Enabled: true, URL: "ftp://x"} }},
-		{"cert without key", func(c *Config) { c.TLS.CertFile = "cert.pem" }},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			cfg := Default()
-			tc.mutate(&cfg)
-			if err := cfg.Validate(); err == nil {
-				t.Fatal("expected validation error")
-			}
-		})
-	}
-}
-
-func TestExampleConfigIsValid(t *testing.T) {
-	path := filepath.Join("..", "..", "examples", "config.json")
-	cfg, err := Load(path)
-	if err != nil {
-		t.Fatalf("example config is invalid: %v", err)
-	}
-	if cfg.Exporters.Zabbix.Server != "127.0.0.1:10051" {
-		t.Fatalf("unexpected zabbix server in example: %s", cfg.Exporters.Zabbix.Server)
-	}
-}
-
-func TestTokenFromFileAndEnv(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(path, []byte("secret-from-file\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	auth := AuthConfig{TokenFile: path}
-	token, err := auth.Token()
-	if err != nil || token != "secret-from-file" {
-		t.Fatalf("file token = %q, %v", token, err)
-	}
-
-	auth = AuthConfig{TokenEnv: "OTEX_PODMAN_TEST_TOKEN"}
-	t.Setenv("OTEX_PODMAN_TEST_TOKEN", "secret-from-env")
-	token, err = auth.Token()
-	if err != nil || token != "secret-from-env" {
-		t.Fatalf("env token = %q, %v", token, err)
+func TestValidateEmptyHostID(t *testing.T) {
+	cfg := &Config{}
+	err := cfg.validate()
+	if err == nil {
+		t.Error("deveria falhar com host_id vazio")
 	}
 }

@@ -1,5 +1,15 @@
+// Copyright (c) 2026 rsdenck
+// Versão do contrato de telemetria do otex-podman
+
 package contract
 
-// ModuleVersion is the independent semantic version of otex-podman.
-// It is kept in code so every exporter can report the same build version.
-const ModuleVersion = "0.3.0"
+const (
+	// Version é a versão do contrato de telemetria
+	Version = "v1.0.0"
+
+	// AgentName é o nome do agente OTEX
+	AgentName = "otex-podman"
+
+	// SchemaVersion é a versão do schema de telemetria
+	SchemaVersion = "1.0"
+)

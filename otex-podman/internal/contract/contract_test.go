@@ -1,104 +1,122 @@
+// Copyright (c) 2026 rsdenck
+// Testes unitários para o contrato de telemetria
+
 package contract
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
-func TestNewBatchIsValid(t *testing.T) {
+func TestNewBatch(t *testing.T) {
 	batch := NewBatch()
-	if err := batch.Validate(); err != nil {
-		t.Fatalf("expected default batch to be valid: %v", err)
+	if batch.Version != Version {
+		t.Errorf("versão esperada %s, obtida %s", Version, batch.Version)
 	}
-	if batch.Source != Source || batch.ContractVersion != ContractVersion {
-		t.Fatalf("unexpected source/contract: %s/%s", batch.Source, batch.ContractVersion)
+	if batch.Agent != AgentName {
+		t.Errorf("agente esperado %s, obtido %s", AgentName, batch.Agent)
+	}
+	if len(batch.Resources) != 0 {
+		t.Errorf("recursos devem começar vazios")
+	}
+	if len(batch.Metrics) != 0 {
+		t.Errorf("métricas devem começar vazias")
 	}
 }
 
-func TestValidateRejectsDuplicateObservation(t *testing.T) {
+func TestAddResource(t *testing.T) {
 	batch := NewBatch()
-	obs := NewObservation("container", "abc", "web")
-	batch.Observations = append(batch.Observations, obs, obs)
-	if err := batch.Validate(); err == nil {
-		t.Fatal("expected duplicate observation to be rejected")
+	res := ResourceAttributes{
+		ContainerID:   "abc123",
+		ContainerName: "test-container",
+		HostID:        "host-1",
+		HostName:      "host1",
+	}
+	batch.AddResource(res)
+
+	if len(batch.Resources) != 1 {
+		t.Errorf("esperado 1 recurso, obtido %d", len(batch.Resources))
+	}
+
+	// Adicionar o mesmo recurso novamente não deve duplicar
+	batch.AddResource(res)
+	if len(batch.Resources) != 1 {
+		t.Errorf("recurso duplicado não deve ser adicionado, obtido %d", len(batch.Resources))
+	}
+
+	// Adicionar recurso diferente deve ser adicionado
+	res2 := ResourceAttributes{
+		ContainerID:   "def456",
+		ContainerName: "test-container-2",
+		HostID:        "host-1",
+		HostName:      "host1",
+	}
+	batch.AddResource(res2)
+	if len(batch.Resources) != 2 {
+		t.Errorf("esperado 2 recursos, obtido %d", len(batch.Resources))
 	}
 }
 
-func TestValidateRejectsInvalidMetricName(t *testing.T) {
+func TestAddMetric(t *testing.T) {
 	batch := NewBatch()
-	obs := NewObservation("host", "host", "node")
-	obs.Set("Bad-Name", TypeGauge, "count", 1)
-	batch.Observations = append(batch.Observations, obs)
-	if err := batch.Validate(); err == nil {
-		t.Fatal("expected invalid metric name to be rejected")
+	res := ResourceAttributes{ContainerID: "abc123", ContainerName: "test"}
+	batch.AddResource(res)
+
+	m := Metric{
+		Resource:   res,
+		Name:       "container.cpu.usage",
+		Value:      42.5,
+		Type:       "gauge",
+		Unit:       "percent",
+		Timestamp:  time.Now().UTC(),
+	}
+	batch.AddMetric(m)
+
+	if len(batch.Metrics) != 1 {
+		t.Errorf("esperada 1 métrica, obtida %d", len(batch.Metrics))
+	}
+	if batch.Metrics[0].Value != 42.5 {
+		t.Errorf("valor esperado 42.5, obtido %f", batch.Metrics[0].Value)
 	}
 }
 
-func TestValidateRejectsDuplicateDiscovery(t *testing.T) {
+func TestAddLog(t *testing.T) {
 	batch := NewBatch()
-	batch.AddDiscovery("container", []map[string]string{{"id": "1"}})
-	batch.AddDiscovery("container", []map[string]string{{"id": "1"}})
-	// AddDiscovery replaces, so the batch is still valid.
-	if err := batch.Validate(); err != nil {
-		t.Fatalf("expected replaced discovery to be valid: %v", err)
+	res := ResourceAttributes{ContainerID: "abc123", ContainerName: "test"}
+	batch.AddResource(res)
+
+	l := Log{
+		Resource:     res,
+		SeverityText: "error",
+		Severity:     SeverityNames["error"],
+		Body:         "test error message",
+		Timestamp:    time.Now().UTC(),
 	}
-	batch.Discoveries = append(batch.Discoveries, Discovery{Name: "container"})
-	if err := batch.Validate(); err == nil {
-		t.Fatal("expected duplicate discovery name to be rejected")
+	batch.AddLog(l)
+
+	if len(batch.Logs) != 1 {
+		t.Errorf("esperado 1 log, obtido %d", len(batch.Logs))
 	}
 }
 
-func TestMergeObservation(t *testing.T) {
+func TestAddTrace(t *testing.T) {
 	batch := NewBatch()
-	first := NewObservation("container", "abc", "web")
-	first.Set("cpu_percent", TypeGauge, "percent", 1.0)
-	first.SetLabel("image", "alpine")
-	second := NewObservation("container", "abc", "web")
-	second.Set("memory_usage_bytes", TypeGauge, "bytes", 1024)
-	second.SetLabel("pod_id", "pod-1")
-	batch.MergeObservation(first)
-	batch.MergeObservation(second)
+	res := ResourceAttributes{ContainerID: "abc123", ContainerName: "test"}
+	batch.AddResource(res)
 
-	if len(batch.Observations) != 1 {
-		t.Fatalf("expected one merged observation, got %d", len(batch.Observations))
+	trace := TraceSpan{
+		Resource:    res,
+		TraceID:     "trace-123",
+		SpanID:      "span-456",
+		Name:        "test-span",
+		Kind:        "internal",
+		StartTime:   time.Now().UTC(),
+		EndTime:     time.Now().UTC(),
+		StatusCode:  "ok",
 	}
-	merged := batch.Observations[0]
-	if len(merged.Metrics) != 2 {
-		t.Fatalf("expected 2 merged metrics, got %d", len(merged.Metrics))
-	}
-	if merged.Labels["image"] != "alpine" || merged.Labels["pod_id"] != "pod-1" {
-		t.Fatalf("labels were not merged: %#v", merged.Labels)
-	}
-	if err := batch.Validate(); err != nil {
-		t.Fatalf("merged batch is invalid: %v", err)
-	}
-}
+	batch.AddTrace(trace)
 
-func TestFloatAndString(t *testing.T) {
-	cases := []struct {
-		value any
-		want  float64
-		text  string
-	}{
-		{float64(1.5), 1.5, "1.5"},
-		{int64(7), 7, "7"},
-		{true, 1, "true"},
-		{"3.25", 3.25, "3.25"},
-	}
-	for _, tc := range cases {
-		got, ok := Float(tc.value)
-		if !ok || got != tc.want {
-			t.Errorf("Float(%v) = %v, %v; want %v, true", tc.value, got, ok, tc.want)
-		}
-		if text := String(tc.value); text != tc.text {
-			t.Errorf("String(%v) = %q; want %q", tc.value, text, tc.text)
-		}
-	}
-}
-
-func TestSortedObservationsIsDeterministic(t *testing.T) {
-	batch := NewBatch()
-	batch.MergeObservation(NewObservation("pod", "b", "two"))
-	batch.MergeObservation(NewObservation("container", "a", "one"))
-	got := batch.SortedObservations()
-	if got[0].Entity != "container" || got[1].Entity != "pod" {
-		t.Fatalf("unexpected sort order: %#v", got)
+	if len(batch.Traces) != 1 {
+		t.Errorf("esperado 1 trace, obtido %d", len(batch.Traces))
 	}
 }

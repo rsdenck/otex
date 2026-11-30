@@ -1,0 +1,92 @@
+# Configuração do otex-podman
+# Agente OTEX para monitoramento de containers Podman via OpenTelemetry
+# Destinado ao Zabbix 8 APM
+
+host_id: "zbx-db"                    # ID único do host (deve ser único por VM)
+host_name: "zbx-db"                  # Nome do host
+host_type: "linux"
+
+podman:
+  socket_path: "/run/podman/podman.sock"  # Caminho do socket do Podman
+  timeout_seconds: 30                   # Timeout da API do Podman
+
+discovery:
+  enabled: true                         # Descoberta dinâmica habilitada
+  interval_seconds: 30                  # Intervalo de descoberta (segundos)
+  discover_containers: true             # Descobrir containers
+  discover_pods: true                   # Descobrir pods
+  discover_images: true                 # Descobrir imagens
+  discover_volumes: true                # Descobrir volumes
+  discover_networks: true               # Descobrir redes
+  discover_events: true                 # Descobrir eventos
+
+metrics:
+  enabled: true                         # Coleta de métricas habilitada
+  interval_seconds: 30                  # Intervalo de coleta (segundos)
+  containers:
+    names: []                           # Lista vazia = todos os containers
+    images: []                          # Filtro por imagem (vazio = todos)
+    labels: []                          # Filtro por label (vazio = todos)
+    states: []                          # Filtro por estado (vazio = todos)
+    exclude: []                         # Containers para excluir
+
+logs:
+  enabled: true                         # Coleta de logs habilitada
+  interval_seconds: 10                  # Intervalo de coleta (segundos)
+  containers:
+    names: []
+    images: []
+    labels: []
+    states: []
+    exclude: []
+  max_line_bytes: 65536                 # Tamanho máximo de linha de log
+  multiline: true                       # Suporte a logs multiline
+  since: "1m"                           # Coletar logs desde 1 minuto atrás
+
+events:
+  enabled: true                         # Coleta de eventos habilitada
+  interval_seconds: 5                   # Intervalo de coleta (segundos)
+  containers:
+    names: []
+    images: []
+    labels: []
+    states: []
+    exclude: []
+
+network:
+  enabled: false                        # Observabilidade de rede (requer conntrack/eBPF)
+  interval_seconds: 30                  # Intervalo de coleta (segundos)
+  discover_connections: false           # Descobrir conexões de rede
+  use_conntrack: false                  # Usar conntrack para conexões
+  use_ebpf: false                       # Usar eBPF para visibilidade de rede
+
+resource:
+  enabled: true                         # Observabilidade de recursos (cgroups)
+  interval_seconds: 30                  # Intervalo de coleta (segundos)
+  containers:
+    names: []
+    images: []
+    labels: []
+    states: []
+    exclude: []
+
+otlp:
+  enabled: true                         # Exportação OTLP/gRPC habilitada
+  endpoint: "10.190.90.60:4317"         # Endpoint do Zabbix Proxy APM (zbx-proxy-apm-01)
+  insecure: true                        # TLS desabilitado (para ambiente interno)
+  timeout_seconds: 30                   # Timeout da exportação
+  compression: true                     # Compressão habilitada
+  metrics_interval_seconds: 30          # Intervalo de exportação de métricas
+
+health:
+  enabled: true                         # Health checks habilitados
+  interval_seconds: 30                  # Intervalo de health check (segundos)
+  listen_address: ":9595"               # Endereço do servidor de health
+
+server:
+  enabled: true                         # Servidor HTTP habilitado
+  listen_address: ":9595"               # Endereço do servidor HTTP
+
+logging:
+  level: "info"                         # Nível de log (debug, info, warn, error)
+  format: "json"                        # Formato de log (json, text)
