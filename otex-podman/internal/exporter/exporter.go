@@ -14,7 +14,6 @@ import (
 	"otex-podman/internal/contract"
 	"otex-podman/internal/podman"
 	"otex-podman/internal/discovery"
-	"otex-podman/internal/telemetry"
 )
 
 // Exporter orquestra a coleta e exportação de telemetria
@@ -22,7 +21,6 @@ type Exporter struct {
 	cfg      *config.Config
 	logger   *slog.Logger
 	client   *podman.Client
-	otel     *telemetry.OTELManager
 	otlp     *OTLPExporter
 	metrics  *collector.MetricsCollector
 	logs     *collector.LogsCollector
@@ -40,16 +38,10 @@ func New(cfg *config.Config, logger *slog.Logger) (*Exporter, error) {
 		return nil, fmt.Errorf("criar cliente Podman: %w", err)
 	}
 
-	otelMgr := telemetry.New(&cfg.OTLP, logger)
-	if err := otelMgr.Setup(context.Background()); err != nil {
-		logger.Warn("falha ao configurar OpenTelemetry, continuando sem OTLP", "error", err)
-	}
-
 	return &Exporter{
 		cfg:      cfg,
 		logger:   logger,
 		client:   client,
-		otel:     otelMgr,
 		otlp:     NewOTLP(&cfg.OTLP, logger),
 		metrics:  collector.NewMetrics(client, logger),
 		logs:     collector.NewLogs(client, logger),
@@ -315,20 +307,10 @@ func (e *Exporter) IsRunning() bool {
 
 // Shutdown desliga o exporter
 func (e *Exporter) Shutdown(ctx context.Context) error {
-	if e.otel != nil {
-		return e.otel.Shutdown(ctx)
-	}
 	return nil
 }
 
-// CleanName retorna o nome do container sem a barra inicial
-func (c podman.Container) CleanName() string {
-	if len(c.Names) == 0 {
-		return "unknown"
-	}
-	name := c.Names[0]
-	if len(name) > 0 && name[0] == '/' {
-		name = name[1:]
-	}
-	return name
+// Export envia um lote de telemetria através do exporter OTLP
+func (e *Exporter) Export(ctx context.Context, batch *contract.TelemetryBatch) error {
+	return e.otlp.Export(ctx, batch)
 }

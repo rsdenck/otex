@@ -426,3 +426,25 @@ func (c *Client) Config() config.PodmanConfig {
 		TimeoutSeconds: int(c.httpClient.Timeout.Seconds()),
 	}
 }
+
+// SocketPath retorna o caminho do socket do Podman
+func (c *Client) SocketPath() string {
+	return c.socketPath
+}
+
+// HTTPClient retorna o cliente HTTP subjacente
+func (c *Client) HTTPClient() *http.Client {
+	return c.httpClient
+}
+
+// CleanName retorna o nome do container sem a barra inicial
+func (c Container) CleanName() string {
+	if len(c.Names) == 0 {
+		return "unknown"
+	}
+	name := c.Names[0]
+	if len(name) > 0 && name[0] == '/' {
+		name = name[1:]
+	}
+	return name
+}

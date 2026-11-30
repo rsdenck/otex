@@ -38,7 +38,7 @@ func (p *Pipeline) ProcessBatch(ctx context.Context, batch *contract.TelemetryBa
 		"logs", len(batch.Logs),
 		"traces", len(batch.Traces))
 
-	return p.exporter.otlp.Export(ctx, batch)
+	return p.exporter.Export(ctx, batch)
 }
 
 // Stop para o pipeline

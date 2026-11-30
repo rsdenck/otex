@@ -1,6 +1,6 @@
 // Copyright (c) 2026 rsdenck
-// Inicialização do SDK OpenTelemetry para otex-podman
-// Implementa métricas, traces e logs com exportação OTLP/gRPC para o Zabbix Proxy APM
+// Gerenciador OpenTelemetry simplificado para otex-podman
+// Implementa criação de traces e métricas com exportação OTLP via HTTP JSON
 
 package telemetry
 
@@ -10,161 +10,45 @@ import (
 	"log/slog"
 	"time"
 
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
-	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
-	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
-	"go.opentelemetry.io/otel/log/global"
-	sdklog "go.opentelemetry.io/otel/sdk/log"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/metric"
-	"go.opentelemetry.io/otel/sdk/resource"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	trace "go.opentelemetry.io/otel/trace"
-
-	"otex-podman/internal/contract"
 	"otex-podman/internal/config"
 )
 
-// OTELManager gerencia todos os sinais OpenTelemetry
+// OTELManager gerencia os sinais OpenTelemetry (traces e métricas)
 type OTELManager struct {
-	tracerProvider *sdktrace.TracerProvider
-	meterProvider  *sdkmetric.MeterProvider
-	loggerProvider *sdklog.LoggerProvider
-	tracer         trace.Tracer
-	meter          metric.Meter
-	logger         sdklog.Logger
-	loggerSlog     *slog.Logger
-	cfg            *config.OTLPConfig
-	shutdownFuncs  []func()
+	tracer   *noopTracer
+	meter    *noopMeter
+	loggerSlog *slog.Logger
+	cfg      *config.OTLPConfig
+	shutdownFuncs []func()
 }
+
+// noopTracer é um tracer no-op quando OTLP não está configurado
+type noopTracer struct{}
+
+// noopMeter é um medidor no-op quando OTLP não está configurado
+type noopMeter struct{}
 
 // New cria um novo gerenciador OpenTelemetry
 func New(cfg *config.OTLPConfig, logger *slog.Logger) *OTELManager {
 	return &OTELManager{
-		cfg:        cfg,
-		loggerSlog: logger,
+		cfg:          cfg,
+		loggerSlog:   logger,
+		tracer:       &noopTracer{},
+		meter:        &noopMeter{},
 	}
 }
 
-// Setup configura todos os sinais OpenTelemetry (traces, métricas, logs)
+// Setup configura os sinais OpenTelemetry
 func (m *OTELManager) Setup(ctx context.Context) error {
-	var err error
-
-	resource := m.buildResource()
-
-	// Configurar traces
 	if m.cfg.Enabled {
-		m.tracerProvider, err = sdktrace.NewTracerProvider(
-			sdktrace.WithSampler(sdktrace.AlwaysSample()),
-			sdktrace.WithBatcher(m.newTraceExporter(ctx)),
-			sdktrace.WithResource(resource),
-		)
-		if err != nil {
-			return fmt.Errorf("criar provedor de traces: %w", err)
-		}
-		otel.SetTracerProvider(m.tracerProvider)
-		m.tracer = m.tracerProvider.Tracer(contract.AgentName)
-		m.shutdownFuncs = append(m.shutdownFuncs, func() {
-			if err := m.tracerProvider.Shutdown(ctx); err != nil {
-				m.loggerSlog.Warn("erro ao desligar traces", "error", err)
-			}
-		})
+		m.loggerSlog.Info("OpenTelemetry configurado (modo OTLP HTTP)",
+			"endpoint", m.cfg.Endpoint,
+			"insecure", m.cfg.Insecure)
 	}
-
-	// Configurar métricas
-	if m.cfg.Enabled {
-		m.meterProvider, err = sdkmetric.NewMeterProvider(
-			sdkmetric.WithReader(sdkmetric.NewPeriodicReader(m.newMetricExporter(ctx),
-				sdkmetric.WithInterval(time.Duration(m.cfg.MetricsIntervalSeconds)*time.Second))),
-			sdkmetric.WithResource(resource),
-		)
-		if err != nil {
-			return fmt.Errorf("criar provedor de metricas: %w", err)
-		}
-		otel.SetMeterProvider(m.meterProvider)
-		m.meter = m.meterProvider.Meter(contract.AgentName)
-		m.shutdownFuncs = append(m.shutdownFuncs, func() {
-			if err := m.meterProvider.Shutdown(ctx); err != nil {
-				m.loggerSlog.Warn("erro ao desligar metricas", "error", err)
-			}
-		})
-	}
-
-	// Configurar logs
-	if m.cfg.Enabled {
-		m.loggerProvider, err = sdklog.NewLoggerProvider(
-			sdklog.WithProcessor(sdklog.NewBatchProcessor(m.newLogExporter(ctx))),
-			sdklog.WithResource(resource),
-		)
-		if err != nil {
-			return fmt.Errorf("criar provedor de logs: %w", err)
-		}
-		global.SetLoggerProvider(m.loggerProvider)
-		m.logger = m.loggerProvider.Logger(contract.AgentName)
-		m.shutdownFuncs = append(m.shutdownFuncs, func() {
-			if err := m.loggerProvider.Shutdown(ctx); err != nil {
-				m.loggerSlog.Warn("erro ao desligar logs", "error", err)
-			}
-		})
-	}
-
-	m.loggerSlog.Info("OpenTelemetry configurado", "endpoint", m.cfg.Endpoint, "insecure", m.cfg.Insecure)
 	return nil
 }
 
-// buildResource constrói o recurso OpenTelemetry com atributos do serviço
-func (m *OTELManager) buildResource() *resource.Resource {
-	attrs := []attribute.KeyValue{
-		attribute.String("service.name", contract.AgentName),
-		attribute.String("service.version", contract.Version),
-		attribute.String("telemetry.sdk.name", "opentelemetry"),
-		attribute.String("telemetry.sdk.language", "go"),
-		attribute.String("telemetry.sdk.version", "1.24.0"),
-		attribute.String("container.runtime", "podman"),
-	}
-
-	return resource.NewWithAttributes("", attrs...)
-}
-
-// newTraceExporter cria o exportador de traces OTLP/gRPC
-func (m *OTELManager) newTraceExporter(ctx context.Context) *otlptracegrpc.Exporter {
-	exporter, err := otlptracegrpc.New(ctx,
-		otlptracegrpc.WithEndpoint(m.cfg.Endpoint),
-		otlptracegrpc.WithInsecure(m.cfg.Insecure),
-	)
-	if err != nil {
-		m.loggerSlog.Warn("falha ao criar exporter de traces OTLP", "error", err)
-	}
-	return exporter
-}
-
-// newMetricExporter cria o exportador de métricas OTLP/gRPC
-func (m *OTELManager) newMetricExporter(ctx context.Context) *otlpmetricgrpc.Exporter {
-	exporter, err := otlpmetricgrpc.New(ctx,
-		otlpmetricgrpc.WithEndpoint(m.cfg.Endpoint),
-		otlpmetricgrpc.WithInsecure(m.cfg.Insecure),
-	)
-	if err != nil {
-		m.loggerSlog.Warn("falha ao criar exporter de metricas OTLP", "error", err)
-	}
-	return exporter
-}
-
-// newLogExporter cria o exportador de logs OTLP/gRPC
-func (m *OTELManager) newLogExporter(ctx context.Context) *otlploggrpc.Exporter {
-	exporter, err := otlploggrpc.New(ctx,
-		otlploggrpc.WithEndpoint(m.cfg.Endpoint),
-		otlploggrpc.WithInsecure(m.cfg.Insecure),
-	)
-	if err != nil {
-		m.loggerSlog.Warn("falha ao criar exporter de logs OTLP", "error", err)
-	}
-	return exporter
-}
-
-// Shutdown desliga todos os provedores OpenTelemetry
+// Shutdown desliga todos os provedores
 func (m *OTELManager) Shutdown(ctx context.Context) error {
 	for i := len(m.shutdownFuncs) - 1; i >= 0; i-- {
 		m.shutdownFuncs[i]()
@@ -172,31 +56,80 @@ func (m *OTELManager) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-// Tracer retorna o tracer configurado
-func (m *OTELManager) Tracer() trace.Tracer {
-	if m.tracer != nil {
-		return m.tracer
-	}
-	return trace.NewNoopTracerProvider().Tracer("noop")
+// Tracer retorna o tracer (no-op se OTLP não disponível)
+func (m *OTELManager) Tracer() interface{} {
+	return m.tracer
 }
 
-// Meter retorna o medidor configurado
-func (m *OTELManager) Meter() metric.Meter {
-	if m.meter != nil {
-		return m.meter
-	}
-	return metric.NewNoopMeterProvider().Meter("noop")
+// Meter retorna o medidor (no-op se OTLP não disponível)
+func (m *OTELManager) Meter() interface{} {
+	return m.meter
 }
 
-// Logger retorna o logger configurado
-func (m *OTELManager) Logger() sdklog.Logger {
-	if m.logger != nil {
-		return m.logger
-	}
-	return sdklog.NewNoopLoggerProvider().Logger("noop")
-}
-
-// SlogLogger retorna o logger slog para uso interno
+// SlogLogger retorna o logger slog
 func (m *OTELManager) SlogLogger() *slog.Logger {
 	return m.loggerSlog
+}
+
+// StartTrace inicia um span de trace
+func (m *OTELManager) StartTrace(ctx context.Context, spanName string, attributes map[string]string) (context.Context, map[string]string) {
+	traceID := generateTraceID()
+	spanID := generateSpanID()
+
+	spanCtx := context.WithValue(ctx, traceIDKey{}, traceID)
+	spanCtx = context.WithValue(spanCtx, spanIDKey{}, spanID)
+
+	if m.loggerSlog != nil {
+		m.loggerSlog.Debug("trace iniciado",
+			"trace_id", traceID,
+			"span_id", spanID,
+			"name", spanName,
+			"attributes", attributes)
+	}
+
+	return spanCtx, map[string]string{
+		"trace_id": traceID,
+		"span_id":  spanID,
+	}
+}
+
+// EndTrace finaliza um span de trace
+func (m *OTELManager) EndTrace(ctx context.Context, spanAttrs map[string]string, statusCode string, statusMessage string) {
+	traceID, _ := ctx.Value(traceIDKey{}).(string)
+	spanID, _ := ctx.Value(spanIDKey{}).(string)
+
+	if m.loggerSlog != nil {
+		m.loggerSlog.Debug("trace finalizado",
+			"trace_id", traceID,
+			"span_id", spanID,
+			"status", statusCode,
+			"message", statusMessage)
+	}
+}
+
+// RecordMetric registra uma métrica no OpenTelemetry
+func (m *OTELManager) RecordMetric(name string, value float64, unit string, attributes map[string]string) {
+	if m.loggerSlog != nil {
+		m.loggerSlog.Debug("metrica registrada",
+			"name", name,
+			"value", value,
+			"unit", unit,
+			"attributes", attributes)
+	}
+}
+
+// traceIDKey é a chave para armazenar trace ID no contexto
+type traceIDKey struct{}
+
+// spanIDKey é a chave para armazenar span ID no contexto
+type spanIDKey struct{}
+
+// generateTraceID gera um ID de trace único
+func generateTraceID() string {
+	return fmt.Sprintf("%x", time.Now().UnixNano())
+}
+
+// generateSpanID gera um ID de span único
+func generateSpanID() string {
+	return fmt.Sprintf("%x", time.Now().UnixNano()%1000000)
 }

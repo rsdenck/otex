@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"otex-podman/internal/config"
 	"otex-podman/internal/contract"
@@ -100,9 +99,9 @@ func (d *Discovery) addContainerResource(batch *contract.TelemetryBatch, hostID,
 	// Extrair tag da imagem
 	imageTag := container.Image
 	imageName := container.Image
-	if idx := container.ImageLastIndexOf(":"); idx > 0 {
-		imageName = container.Image[:idx]
-		imageTag = container.Image[idx+1:]
+	if lastColon := lastIndexOf(container.Image, ":"); lastColon > 0 {
+		imageName = container.Image[:lastColon]
+		imageTag = container.Image[lastColon+1:]
 	}
 
 	res := contract.ResourceAttributes{
@@ -121,11 +120,13 @@ func (d *Discovery) addContainerResource(batch *contract.TelemetryBatch, hostID,
 		ServiceInstanceID: container.ID[:12],
 		ServiceNamespace: "podman",
 		ProcessCommand: container.Command,
-		Labels:         container.Labels,
 		ExtraAttributes: map[string]string{
-			"container.platform": container.Platform,
+			"container.platform":      container.Platform,
 			"container.restart_count": fmt.Sprintf("%d", container.RestartCount),
 		},
+	}
+	for k, v := range container.Labels {
+		res.ExtraAttributes["container.label."+k] = v
 	}
 
 	// Adicionar informações de rede
@@ -232,10 +233,10 @@ func joinStrings(strs []string, sep string) string {
 	return result
 }
 
-// ImageLastIndexOf encontra o último índice de ":" na string da imagem
-func (c Container) ImageLastIndexOf(sep string) int {
-	for i := len(c.Image) - 1; i >= 0; i-- {
-		if string(c.Image[i]) == sep {
+// lastIndexOf encontra o último índice de um separador em uma string
+func lastIndexOf(s, sep string) int {
+	for i := len(s) - 1; i >= 0; i-- {
+		if string(s[i]) == sep {
 			return i
 		}
 	}

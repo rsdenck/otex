@@ -12,12 +12,13 @@ import (
 
 func TestContainerMetricsBuild(t *testing.T) {
 	cm := ContainerMetrics{
-		ContainerID:   "abc123def456",
-		ContainerName: "test-container",
-		CPUPercent:    42.5,
-		MemUsage:      1024 * 1024 * 256, // 256 MB
-		MemLimit:      1024 * 1024 * 512, // 512 MB
-		Timestamp:     time.Now().UTC(),
+		ContainerID:       "abc123def456",
+		ContainerName:     "test-container",
+		CPUPercent:        42.5,
+		MemUsage:          1024 * 1024 * 256, // 256 MB
+		MemLimit:          1024 * 1024 * 512, // 512 MB
+		MemUtilization:    50.0,              // 256/512 = 50%
+		Timestamp:         time.Now().UTC(),
 	}
 
 	resource := cm.Resource()
