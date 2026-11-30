@@ -48,6 +48,12 @@ otex/
 │   ├── installer/windows/
 │   ├── zt/                  # legado: ver docs/LEGACY-TEMPLATES.md
 │   └── README.md
+├── podman/                  # exporter Go Podman (otex-podman)
+│   ├── cmd/podman-exporter/
+│   ├── internal/{client,collector,config,contract,exporter}/
+│   ├── contract/            # contrato versionado podman.inventory.v1.0.0
+│   ├── examples/            # config.json e units systemd
+│   └── README.md
 ├── otel-zabbix-agent/       # scaffolding OpenTelemetry
 ├── ceph/
 ├── fortianalyzrer/
@@ -60,13 +66,24 @@ Módulos com apenas `.md` são catálogos de métricas/requisitos; implementaç�
 
 ## Build local
 
-Requisitos: Go 1.20+ (os módulos atuais usam `go 1.25.0`).
+Requisitos: Go 1.23+ para módulos novos. O módulo legado `graphon` declara `go 1.25.0` em seu `go.mod`.
 
 ```bash
 cd graphon
 go mod tidy
 go build -o gg-exporter ./cmd/exporter
 ```
+
+Para o exporter Podman:
+
+```bash
+cd podman
+go test -race ./...
+go build -o podman-exporter ./cmd/podman-exporter
+./podman-exporter -version
+```
+
+O contrato consumido pelo ZT está em [`podman/contract/README.md`](podman/contract/README.md). Releases são publicadas por tags `podman/vX.Y.Z`, independentes dos outros módulos.
 
 Para o scaffolding OTEL:
 

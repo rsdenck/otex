@@ -2,9 +2,15 @@ name: CI / Release (OTEX - gg-exporter)
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
+    tags:
+      - "graphon/v*"
+      - "gg-exporter/v*"
   pull_request:
-    branches: [ main ]
+    branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -12,37 +18,53 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Setup Go
-        uses: actions/setup-go@v4
+        uses: actions/setup-go@v5
         with:
-          go-version: '1.20'
+          go-version-file: graphon/go.mod
+          cache: false
+
       - name: Build Linux binary
-        run: bash -lc 'cd graphon && GOOS=linux GOARCH=amd64 go build -o gg-exporter ./cmd/exporter || true'
+        working-directory: graphon
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o gg-exporter ./cmd/exporter
+
       - name: Build Windows binary
-        run: bash -lc 'cd graphon && GOOS=windows GOARCH=amd64 go build -o gg-exporter.exe ./cmd/exporter || true'
+        working-directory: graphon
+        run: CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o gg-exporter.exe ./cmd/exporter
+
       - name: Upload artifacts
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: gg-exporter-binaries
-          path: graphon/gg-exporter graphon/gg-exporter.exe
+          path: |
+            graphon/gg-exporter
+            graphon/gg-exporter.exe
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     needs: build
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Create Release
-        uses: actions/create-release@v1
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ github.ref }}
-          release_name: Release ${{ github.ref }}
-          draft: false
-          prerelease: false
-      - name: Upload Win binary to Release
-        uses: actions/upload-release-asset@v1
+          name: gg-exporter-binaries
+          path: dist
+
+      - name: Generate checksums
+        run: cd dist && sha256sum * > checksums.txt
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
         with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: graphon/gg-exporter.exe
-          asset_name: gg-exporter-windows-amd64.exe
-          asset_content_type: application/octet-stream
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/*

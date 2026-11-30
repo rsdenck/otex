@@ -1,0 +1,74 @@
+{
+  "endpoint": "unix:///run/podman/podman.sock",
+  "api_version": "v6.0.0",
+  "interval_seconds": 60,
+  "timeout_seconds": 10,
+  "cache_ttl_seconds": 30,
+  "host_name": "podman-node",
+  "log_level": "info",
+  "retry": {
+    "max_attempts": 3,
+    "initial_backoff_ms": 200,
+    "max_backoff_ms": 5000
+  },
+  "tls": {
+    "ca_file": "",
+    "cert_file": "",
+    "key_file": "",
+    "insecure_skip_verify": false,
+    "min_version": "1.2"
+  },
+  "auth": {
+    "token_env": "OTEX_PODMAN_TOKEN",
+    "token_file": ""
+  },
+  "collectors": {
+    "info": true,
+    "containers": true,
+    "stats": true,
+    "inspect": true,
+    "pods": true,
+    "images": true,
+    "volumes": true,
+    "networks": true,
+    "system_df": true,
+    "host_proc": true,
+    "inspect_max_per_cycle": 50
+  },
+  "filters": {
+    "container_name_include": ".*",
+    "container_name_exclude": "",
+    "pod_name_include": ".*",
+    "pod_name_exclude": ""
+  },
+  "exporters": {
+    "zabbix": {
+      "enabled": true,
+      "server": "127.0.0.1:10051",
+      "host": "podman-node",
+      "tls": false,
+      "tls_ca_file": "",
+      "tls_insecure_skip_verify": false,
+      "batch_size": 100
+    },
+    "json": {
+      "enabled": false,
+      "path": "stdout"
+    },
+    "http": {
+      "enabled": false,
+      "url": "",
+      "headers": {}
+    },
+    "prometheus": {
+      "enabled": false,
+      "listen": "127.0.0.1:9099",
+      "path": "/metrics"
+    },
+    "otlp": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    }
+  }
+}
