@@ -1,5 +1,8 @@
-module github.com/rsdenck/otex/otex-postgres
+module otex-postgresql
 
-go 1.23.0
+go 1.21
 
-replace github.com/rsdenck/otex/sdk/go => ../sdk/go
+require (
+	github.com/lib/pq v1.10.9
+	github.com/prometheus/client_golang v1.16.0
+)
