@@ -23,7 +23,7 @@ O módulo não gerencia o PBS, não executa backups e não lê arquivos locais d
 ## Segurança
 
 - TLS é verificado por padrão. `tls.insecure_skip_verify` deve ser usado somente em teste.
-- O token é enviado apenas no header `Authorization: PBSAPIToken=user@pbs!tokenid=secret`.
+- O token é enviado apenas no header `Authorization: PBSAPIToken=user@pbs!tokenid:secret`.
 - O valor do token não aparece em logs, erros, spans, entidades, descobertas ou métricas.
 - Logs estruturados usam `slog` e registram apenas a origem da credencial (`env`, `file` ou `none`).
 - O cliente usa timeout, `context`, retry com backoff e redaction centralizada.
@@ -98,7 +98,7 @@ O exemplo habilita o adapter Zabbix do SDK; configure `server` e `host` antes de
 
 ```bash
 otex-proxmox-pbs -version
-# otex-proxmox-pbs 0.1.0 contract proxmox_pbs.inventory.v1.0.0
+# otex-proxmox-pbs 0.1.1 contract proxmox_pbs.inventory.v1.0.0
 
 otex-proxmox-pbs -config /etc/otex/proxmox-pbs.json -once
 otex-proxmox-pbs -config /etc/otex/proxmox-pbs.json
@@ -135,9 +135,9 @@ O pacote `contract/` reexporta tipos, construtores, validação e helpers do SDK
 
 O módulo usa `replace ../sdk/go` no `go.mod` para desenvolvimento local.
 
-## Release 0.1.0
+## Release 0.1.1
 
-Tag: `otex-proxmox-pbs/v0.1.0`.
+Tag: `otex-proxmox-pbs/v0.1.1`.
 
 Artefatos:
 
@@ -148,8 +148,8 @@ Artefatos:
 Publicação:
 
 ```bash
-git tag otex-proxmox-pbs/v0.1.0
-git push origin otex-proxmox-pbs/v0.1.0
+git tag otex-proxmox-pbs/v0.1.1
+git push origin otex-proxmox-pbs/v0.1.1
 GOOS=linux GOARCH=amd64 go build -o otex-proxmox-pbs-linux-amd64 ./cmd/otex-proxmox-pbs
 GOOS=linux GOARCH=arm64 go build -o otex-proxmox-pbs-linux-arm64 ./cmd/otex-proxmox-pbs
 sha256sum otex-proxmox-pbs-linux-* > checksums.txt
@@ -157,7 +157,7 @@ sha256sum otex-proxmox-pbs-linux-* > checksums.txt
 
 Rollback:
 
-1. Remover a tag local e remota com `git tag -d otex-proxmox-pbs/v0.1.0` e `git push origin :refs/tags/otex-proxmox-pbs/v0.1.0`.
+1. Remover a tag local e remota com `git tag -d otex-proxmox-pbs/v0.1.1` e `git push origin :refs/tags/otex-proxmox-pbs/v0.1.1`.
 2. Parar o serviço com `sudo systemctl stop otex-proxmox-pbs`.
 3. Restaurar o binário anterior em `/usr/local/bin/otex-proxmox-pbs`.
 4. Restaurar a configuração anterior em `/etc/otex/proxmox-pbs.json`.

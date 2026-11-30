@@ -51,7 +51,7 @@ Estado `reservado` significa que o nome canonico esta definido, mas o modulo ain
 | `otex-podman` | `otex-podman/` | `github.com/rsdenck/otex/otex-podman` | `otex-podman` | `otex-podman/v0.3.0` |
 | `otex-linux` | `otex-linux/` | `github.com/rsdenck/otex/otex-linux` | `otex-linux` | `otex-linux/v0.2.0` |
 | `otex-proxmox-ve` | `otex-proxmox-ve/` | `github.com/rsdenck/otex/otex-proxmox-ve` | `otex-proxmox-ve` | `otex-proxmox-ve/v0.1.0` |
-| `otex-proxmox-pbs` | `otex-proxmox-pbs/` | `github.com/rsdenck/otex/otex-proxmox-pbs` | `otex-proxmox-pbs` | `otex-proxmox-pbs/v0.1.0` |
+| `otex-proxmox-pbs` | `otex-proxmox-pbs/` | `github.com/rsdenck/otex/otex-proxmox-pbs` | `otex-proxmox-pbs` | `otex-proxmox-pbs/v0.1.1` |
 
 O SDK Go compartilhado permanece em `sdk/go/` com o modulo `github.com/rsdenck/otex/sdk/go`. Ele e uma biblioteca, nao um exporter, e por isso nao usa o prefixo `otex-`.
 

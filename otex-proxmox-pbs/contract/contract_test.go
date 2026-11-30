@@ -19,7 +19,7 @@ func TestContractMetadataIsStable(t *testing.T) {
 	if ContractVersion != "proxmox_pbs.inventory.v1.0.0" {
 		t.Fatalf("unexpected contract: %s", ContractVersion)
 	}
-	if ModuleVersion != "0.1.0" {
+	if ModuleVersion != "0.1.1" {
 		t.Fatalf("unexpected module version: %s", ModuleVersion)
 	}
 }

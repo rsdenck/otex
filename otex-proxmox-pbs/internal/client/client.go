@@ -120,7 +120,7 @@ func New(cfg config.Config, logger *slog.Logger) (*Client, error) {
 
 func tokenHeader(token string) (string, error) {
 	if token == "" {
-		return "", errors.New("PBS API token is required: PBSAPIToken=user@pbs!tokenid=secret")
+		return "", errors.New("PBS API token is required: PBSAPIToken=user@pbs!tokenid:secret")
 	}
 	value := strings.TrimSpace(token)
 	if prefixPos := strings.Index(value, "PBSAPIToken="); prefixPos >= 0 {
@@ -128,14 +128,14 @@ func tokenHeader(token string) (string, error) {
 	}
 	bang := strings.Index(value, "!")
 	if bang < 1 || bang >= len(value)-1 {
-		return "", errors.New("invalid PBS API token format: expected user@pbs!tokenid=secret")
+		return "", errors.New("invalid PBS API token format: expected user@pbs!tokenid:secret")
 	}
 	secretPos := strings.IndexAny(value[bang+1:], "=:")
 	if secretPos < 1 || bang+1+secretPos >= len(value)-1 {
-		return "", errors.New("invalid PBS API token format: expected user@pbs!tokenid=secret")
+		return "", errors.New("invalid PBS API token format: expected user@pbs!tokenid:secret")
 	}
 	parts := []string{value[:bang+1], value[bang+1 : bang+1+secretPos], value[bang+2+secretPos:]}
-	return "PBSAPIToken=" + parts[0] + parts[1] + "=" + parts[2], nil
+	return "PBSAPIToken=" + parts[0] + parts[1] + ":" + parts[2], nil
 }
 
 func resolveEndpoint(cfg config.Config, logger *slog.Logger) (*url.URL, http.RoundTripper, error) {

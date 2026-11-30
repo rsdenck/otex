@@ -16,7 +16,7 @@ import (
 	"github.com/rsdenck/otex/otex-proxmox-pbs/internal/config"
 )
 
-const fixtureToken = "fixture@pbs!readonly=unit-test-credential"
+const fixtureToken = "fixture@pbs!readonly:unit-test-credential"
 
 func fixtureConfig(endpoint string) config.Config {
 	cfg := config.Default()
@@ -92,11 +92,11 @@ func TestGetJSONSendsTokenAndUnwrapsEnvelope(t *testing.T) {
 }
 
 func TestTokenHeaderNormalizesSeparator(t *testing.T) {
-	got, err := tokenHeader("user@pbs!readonly:unit-test-credential")
+	got, err := tokenHeader("user@pbs!readonly=unit-test-credential")
 	if err != nil {
 		t.Fatalf("tokenHeader: %v", err)
 	}
-	if got != "PBSAPIToken=user@pbs!readonly=unit-test-credential" {
+	if got != "PBSAPIToken=user@pbs!readonly:unit-test-credential" {
 		t.Errorf("header = %q", got)
 	}
 	if _, err := tokenHeader("not-a-token"); err == nil {

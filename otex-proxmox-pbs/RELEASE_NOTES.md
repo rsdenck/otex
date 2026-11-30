@@ -1,6 +1,6 @@
-# Release Notes 0.1.0
+# Release Notes 0.1.1
 
-Primeira release pública do `otex-proxmox-pbs`.
+Correção de compatibilidade de autenticação com a API real do Proxmox Backup Server 3.4.
 
 ## O que está incluído
 
@@ -13,14 +13,14 @@ Primeira release pública do `otex-proxmox-pbs`.
 
 ## Atualização
 
-Não há versão anterior. Instale o binário, configure o token e o arquivo JSON e inicie o serviço systemd.
+Atualize o binário da tag `otex-proxmox-pbs/v0.1.1`, mantenha o contrato `proxmox_pbs.inventory.v1.0.0` e reinicie o serviço. O formato de configuração não mudou.
 
 ## Problemas conhecidos
 
 - Chunks são exportados como estatísticas agregadas de GC.
-- Os testes cobrem apenas respostas simuladas da API; compatibilidade com versões reais de PBS não foi validada.
-- O modo stdout é destinado a desenvolvimento; em produção, configure um exporter OTex apropriado.
+- A autenticação foi validada contra PBS 3.4 real; a coleta completa ainda depende dos endpoints habilitados para o token.
+- O modo stdout é destinado a desenvolvimento; em produção, use os adapters Zabbix, OTLP ou HTTP/JSON.
 
 ## Rollback
 
-Remova a tag `otex-proxmox-pbs/v0.1.0`, restaure o binário e a configuração anteriores e reinicie o serviço.
+Remova a tag `otex-proxmox-pbs/v0.1.1`, restaure o binário e a configuração anteriores e reinicie o serviço.

@@ -219,7 +219,7 @@ Este catalogo e a lista canonica de tecnologias monitoraveis pelo Zabbix 8.0 e d
 | `otex-podman` | 0.3.0 | `podman.inventory.v2.0.0` |
 | `otex-linux` | 0.2.0 | `linux.inventory.v1.0.0` |
 | `otex-proxmox-ve` | 0.1.0 | `proxmox_ve.inventory.v1.0.0` |
-| `otex-proxmox-pbs` | 0.1.0 | `proxmox_pbs.inventory.v1.0.0` |
+| `otex-proxmox-pbs` | 0.1.1 | `proxmox_pbs.inventory.v1.0.0` |
 
 ## Regras de expansao
 

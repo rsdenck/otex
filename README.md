@@ -169,7 +169,7 @@ Cada módulo é versionado e publicado de forma independente, com changelog e no
 | Proxmox VE | `otex-proxmox-ve/vX.Y.Z` | binários `otex-proxmox-ve-linux-amd64` e `otex-proxmox-ve-linux-arm64`, `checksums.txt`, changelog e release notes |
 | Proxmox Backup Server | `otex-proxmox-pbs/vX.Y.Z` | binários `otex-proxmox-pbs-linux-amd64` e `otex-proxmox-pbs-linux-arm64`, `checksums.txt`, changelog e release notes |
 
-Uma mudança `MAJOR` no contrato exige nova versão do módulo e atualização dos consumidores; mudanças `MINOR` e `PATCH` preservam os consumidores existentes. As versões atuais são SDK Go `0.1.0`, `otex-gglobal` `0.1.0`, `otex-podman` `0.3.0` (contrato `podman.inventory.v2.0.0`), `otex-linux` `0.2.0` (contrato `linux.inventory.v1.0.0`), `otex-proxmox-ve` `0.1.0` (contrato `proxmox_ve.inventory.v1.0.0`) e `otex-proxmox-pbs` `0.1.0` (contrato `proxmox_pbs.inventory.v1.0.0`).
+Uma mudança `MAJOR` no contrato exige nova versão do módulo e atualização dos consumidores; mudanças `MINOR` e `PATCH` preservam os consumidores existentes. As versões atuais são SDK Go `0.1.0`, `otex-gglobal` `0.1.0`, `otex-podman` `0.3.0` (contrato `podman.inventory.v2.0.0`), `otex-linux` `0.2.0` (contrato `linux.inventory.v1.0.0`), `otex-proxmox-ve` `0.1.0` (contrato `proxmox_ve.inventory.v1.0.0`) e `otex-proxmox-pbs` `0.1.1` (contrato `proxmox_pbs.inventory.v1.0.0`).
 
 Os workflows em `.github/workflows/` geram os binários Linux/Windows e publicam as releases. Não há dependência de ARGO CD ou Kubernetes no ambiente de produção atual.
 
