@@ -2,37 +2,41 @@
 
 ## Propósito
 
-OTEX é a camada de **instrumentação e telemetria**. Sua função é tornar observável uma tecnologia, independentemente do backend que consumirá os dados.
+OTEX (Open Telemetry Exporter) é a coleção pessoal de exporters Go mantida por `rsdenck` para coletar telemetria de aplicações e sistemas e exportá-la para qualquer backend, inclusive Zabbix APM e coroot.com.
 
 ## Escopo
 
-- receivers e collectors;
-- SDKs e auto-instrumentação;
-- OpenTelemetry Collectors e pipelines;
-- adapters de saída (OTLP, Prometheus, Zabbix sender/HTTP, JSON);
-- normalização e versionamento de contratos de dados;
-- empacotamento (binários, installers, imagens) e CI/CD.
+- receivers e collectors em Go;
+- SDKs e instrumentação de aplicações;
+- contratos de dados versionados e normalização de sinais;
+- adapters de saída para OTLP, Prometheus, Zabbix APM, Coroot e HTTP/JSON;
+- empacotamento (binários, installers, units Linux) e CI/CD.
 
-## Limites de responsabilidade
-
-OTEX **não** possui templates Zabbix como responsabilidade principal. A construção de LLD, itens, triggers, macros, gráficos e dashboards é feita no repositório ZT.
-
-Se um exporter precisar expor um dado para Zabbix, ele deve fazê-lo por um contrato público e estável. O template correspondente no ZT decide como esse dado será traduzido em item/trigger.
-
-## Camadas lógicas
+## Pipeline
 
 ```text
-Fonte (app/sistema)
-   │
-   ▼
-Instrumentação / Collector OTEX
-   │  normalização + contrato versionado
-   ▼
-Exporter / Adapter
-   │  OTLP | Prometheus | Zabbix sender/HTTP | JSON
-   ▼
-Consumidor (ZT, Prometheus, APM, etc.)
+Fonte (aplicação ou sistema)
+    │  API, socket, arquivo, processo
+    ▼
+Collectors Go (um por domínio: host, containers, sessões, ...)
+    │  parsing + normalização
+    ▼
+Contrato versionado (source, contract_version, entity, id, timestamp,
+    │                 metrics, labels, traces, logs)
+    ▼
+Exporters / adapters
+    ├── OTLP/HTTP JSON (gRPC via OTel Collector)
+    ├── Prometheus text exposition
+    ├── Zabbix APM (OTLP ou sender em Go puro)
+    ├── Coroot (OTLP)
+    └── HTTP/JSON
+    ▼
+Backend escolhido pelo operador
 ```
+
+Cada etapa é independente: um collector não conhece o destino final e um exporter não conhece os detalhes da fonte. O contrato é a única fronteira entre eles.
+
+O pipeline já entrega os três sinais: o lote `Batch` carrega `observations`, `discoveries`, `logs` (`LogRecord`) e `traces` (`TraceSpan`). Cada coletor registra um span `collect.<nome>` com duração e falha, e condições como pouca memória disponível ou uso alto de disco geram registros de log. Os adapters de metrics, logs e traces são configurados de forma separada e enviam cada sinal ao seu endpoint OTLP.
 
 ## Convenções de módulo
 
@@ -40,20 +44,26 @@ Cada tecnologia deve ter um diretório próprio, com:
 
 - `README.md` descrevendo escopo, requisitos e segurança;
 - `schema/` ou `contract/` quando houver contrato versionado;
-- `cmd/`, `internal/`, `examples/` quando houver código;
+- `cmd/`, `internal/`, `examples/` quando houver código Go;
 - testes de parsing/coleta sempre que possível.
 
-Módulos que hoje contêm apenas catálogos `.md` devem evoluir para essa estrutura sem virar templates Zabbix.
+Módulos que hoje contêm apenas catálogos `.md` devem evoluir para essa estrutura como implementações Go independentes. `sdk/go/` é um módulo Go real (`github.com/rsdenck/otex/sdk/go`, `0.1.0`) que concentra o contrato compartilhado, a configuração dos adapters e todos os adapters de saída. `podman/` (`0.2.0`, contrato `podman.inventory.v2.0.0`) e `linux/` (`0.1.0`, contrato `linux.inventory.v1.0.0`) são módulos Go independentes que consomem o SDK; ambos incluem units de serviço em `examples/`.
 
-## Regras de independência
+## Independência de runtime
 
-1. Nenhum módulo OTEX pode importar ou depender de arquivos do ZT.
-2. Nenhum template ZT pode ser a única forma de consultar um dado OTEX.
-3. Nomes de métricas e campos são contratos; mudanças quebráveis exigem `contract_version`.
+Nenhum exporter depende de interpretador externo: não são necessários Python, Bash, Node.js, Rust, PowerShell nem o binário `zabbix_sender` em runtime. Cada módulo é compilado em um binário estático e usa apenas a biblioteca padrão e dependências Go declaradas em seu `go.mod`.
+
+## Regras de contrato
+
+1. Nomes de métricas, campos e chaves são contratos; mudanças quebráveis exigem nova versão major do `contract_version`.
+2. Unidades e tipos são explícitos; valores ausentes não são inventados.
+3. Cardinalidade é controlada por identificadores estáveis e filtros na coleta.
 4. Credenciais e segredos nunca são embedados em código ou exemplos.
+5. `Batch.Validate()` verifica observações, descobertas, logs e traces antes de qualquer exportação.
 
 ## Compatibilidade
 
-- Zabbix 8.0+ para consumidores via ZT.
+- Go 1.23+ para build dos módulos novos; `graphon` declara `go 1.25.0`.
+- OTLP 1.x para os backends APM, incluindo Zabbix APM e Coroot.
+- Zabbix 8.0+ quando usado como backend.
 - Agent 2 8.0+ quando um plugin nativo for usado no host.
-- OTLP 1.x para integrações APM.

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/otex/otex-podman/internal/client"
-	"github.com/otex/otex-podman/internal/config"
-	"github.com/otex/otex-podman/internal/contract"
+	"github.com/rsdenck/otex/podman/internal/client"
+	"github.com/rsdenck/otex/podman/internal/config"
+	"github.com/rsdenck/otex/podman/internal/contract"
 )
 
 func testCollector(t *testing.T, handler http.HandlerFunc) *Collector {

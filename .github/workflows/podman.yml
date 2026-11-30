@@ -4,12 +4,14 @@ on:
   push:
     paths:
       - "podman/**"
+      - "sdk/go/**"
       - ".github/workflows/podman.yml"
     tags:
       - "podman/v*"
   pull_request:
     paths:
       - "podman/**"
+      - "sdk/go/**"
       - ".github/workflows/podman.yml"
 
 permissions:

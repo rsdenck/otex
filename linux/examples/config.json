@@ -1,0 +1,71 @@
+{
+  "host_name": "linux-host",
+  "interval_seconds": 60,
+  "proc_root": "/proc",
+  "sys_root": "/sys",
+  "etc_root": "/etc",
+  "run_root": "/run",
+  "log_level": "info",
+  "collectors": {
+    "os": true,
+    "cpu": true,
+    "memory": true,
+    "load": true,
+    "processes": true,
+    "network": true,
+    "block": true,
+    "filesystems": true,
+    "cgroup": true,
+    "systemd": true,
+    "security": true,
+    "entropy": true,
+    "file_descriptors": true
+  },
+  "limits": {
+    "processes": 50,
+    "interfaces": 100,
+    "mounts": 200,
+    "log_tail_lines": 100
+  },
+  "exporters": {
+    "zabbix": {
+      "enabled": false,
+      "server": "127.0.0.1:10051",
+      "host": "linux-host",
+      "tls": false,
+      "tls_ca_file": "",
+      "tls_insecure_skip_verify": false,
+      "batch_size": 100
+    },
+    "json": {
+      "enabled": false,
+      "path": "stdout",
+      "ndjson": false
+    },
+    "http": {
+      "enabled": false,
+      "url": "",
+      "headers": {}
+    },
+    "prometheus": {
+      "enabled": false,
+      "listen": "127.0.0.1:9100",
+      "path": "/metrics"
+    },
+    "otlp": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    },
+    "otlp_logs": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    },
+    "otlp_traces": {
+      "enabled": false,
+      "endpoint": "",
+      "headers": {}
+    }
+  }
+}

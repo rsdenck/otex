@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/otex/otex-podman/internal/config"
-	"github.com/otex/otex-podman/internal/contract"
+	"github.com/rsdenck/otex/sdk/go/config"
+	"github.com/rsdenck/otex/sdk/go/contract"
 )
 
 const zabbixHeader = "ZBXD\x01"
@@ -42,9 +42,7 @@ type senderResponse struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// ZabbixExporter implements the Zabbix sender protocol in pure Go. It does not
-// require the zabbix_sender binary or any runtime other than the produced
-// static Go binary.
+// ZabbixExporter implements the Zabbix APM sender protocol in pure Go.
 type ZabbixExporter struct {
 	cfg     config.ZabbixConfig
 	tlsCfg  *tls.Config
@@ -58,12 +56,7 @@ func NewZabbix(cfg config.ZabbixConfig, logger *slog.Logger) *ZabbixExporter {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	ex := &ZabbixExporter{
-		cfg:     cfg,
-		logger:  logger,
-		dialer:  &net.Dialer{Timeout: 10 * time.Second},
-		timeout: 15 * time.Second,
-	}
+	ex := &ZabbixExporter{cfg: cfg, logger: logger, dialer: &net.Dialer{Timeout: 10 * time.Second}, timeout: 15 * time.Second}
 	if cfg.TLS {
 		ex.tlsCfg = buildZabbixTLS(cfg)
 	}
@@ -71,10 +64,7 @@ func NewZabbix(cfg config.ZabbixConfig, logger *slog.Logger) *ZabbixExporter {
 }
 
 func buildZabbixTLS(cfg config.ZabbixConfig) *tls.Config {
-	tlsCfg := &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: cfg.TLSInsecure, // #nosec G402 -- explicit operator opt-in
-	}
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: cfg.TLSInsecure} // #nosec G402 -- explicit opt-in
 	if cfg.TLSCAFile != "" {
 		if pem, err := os.ReadFile(filepath.Clean(cfg.TLSCAFile)); err == nil {
 			pool, err := x509.SystemCertPool()
@@ -93,8 +83,14 @@ func (e *ZabbixExporter) Name() string { return "zabbix" }
 
 func (e *ZabbixExporter) Start(context.Context) error { return nil }
 
-func (e *ZabbixExporter) Export(ctx context.Context, batch contract.Batch) error {
-	items := BuildZabbixItems(batch, e.cfg.Host)
+func (e *ZabbixExporter) Export(ctx context.Context, signal any) error {
+	var items []senderItem
+	switch value := signal.(type) {
+	case *contract.Batch:
+		items = BuildZabbixItems(*value, e.cfg.Host)
+	default:
+		return nil
+	}
 	if len(items) == 0 {
 		return nil
 	}
@@ -108,12 +104,7 @@ func (e *ZabbixExporter) Export(ctx context.Context, batch contract.Batch) error
 		if end > len(items) {
 			end = len(items)
 		}
-		if err := e.send(ctx, address, senderRequest{
-			Request: "sender data",
-			Data:    items[start:end],
-			Clock:   batch.Timestamp,
-			NS:      batch.TimestampNS % 1_000_000_000,
-		}); err != nil {
+		if err := e.send(ctx, address, senderRequest{Request: "sender data", Data: items[start:end], Clock: items[start].Clock, NS: items[start].NS}); err != nil {
 			return err
 		}
 	}
@@ -128,8 +119,8 @@ func BuildZabbixItems(batch contract.Batch, defaultHost string) []senderItem {
 		for _, name := range SortedMetricNames(obs) {
 			metric := obs.Metrics[name]
 			items = append(items, senderItem{
-				Host:  batchHost(batch, obs),
-				Key:   ZabbixKey(obs, name),
+				Host:  batchHost(batch, obs, defaultHost),
+				Key:   "otex." + MetricKey(obs, name),
 				Value: contract.String(metric.Value),
 				Clock: obs.Timestamp,
 				NS:    obs.TimestampNS % 1_000_000_000,
@@ -137,31 +128,52 @@ func BuildZabbixItems(batch contract.Batch, defaultHost string) []senderItem {
 		}
 	}
 	for _, discovery := range batch.Discoveries {
-		payload, _ := json.Marshal(DiscoveryToZabbix(discovery))
+		payload, _ := json.Marshal(DiscoveryToMacros(discovery, "{#OTEX_"))
 		items = append(items, senderItem{
 			Host:  defaultHost,
-			Key:   ZabbixDiscoveryKey(discovery.Name),
+			Key:   "otex." + DiscoveryKey(discovery.Name),
 			Value: string(payload),
 			Clock: batch.Timestamp,
 			NS:    batch.TimestampNS % 1_000_000_000,
 		})
 	}
+	for _, record := range batch.Logs {
+		value, _ := json.Marshal(map[string]any{"severity": record.Severity, "body": record.Body, "attributes": record.Attributes})
+		items = append(items, senderItem{
+			Host:  defaultHost,
+			Key:   "otex.log[" + sanitizeKey(record.Entity+"/"+record.ID) + "]",
+			Value: string(value),
+			Clock: record.Timestamp,
+			NS:    record.TimestampNS % 1_000_000_000,
+		})
+	}
+	for _, span := range batch.Traces {
+		duration := float64(span.EndTimestampNS-span.StartTimestampNS) / 1e6
+		items = append(items, senderItem{
+			Host:  defaultHost,
+			Key:   "otex.trace.duration_ms[" + sanitizeKey(span.Name) + "]",
+			Value: contract.String(duration),
+			Clock: span.EndTimestampNS / 1_000_000_000,
+			NS:    span.EndTimestampNS % 1_000_000_000,
+		})
+	}
 	return items
 }
 
-func batchHost(batch contract.Batch, obs contract.Observation) string {
+func batchHost(batch contract.Batch, obs contract.Observation, defaultHost string) string {
 	if host := obs.Labels["context"]; host != "" {
 		return host
 	}
 	if obs.Entity == "host" && obs.Name != "" {
 		return obs.Name
 	}
-	if len(batch.Observations) > 0 {
-		if host := batch.Observations[0].Name; host != "" {
-			return host
-		}
+	if defaultHost != "" {
+		return defaultHost
 	}
-	return "podman-host"
+	if len(batch.Observations) > 0 && batch.Observations[0].Name != "" {
+		return batch.Observations[0].Name
+	}
+	return "otex-host"
 }
 
 func (e *ZabbixExporter) send(ctx context.Context, address string, req senderRequest) error {
@@ -178,19 +190,21 @@ func (e *ZabbixExporter) send(ctx context.Context, address string, req senderReq
 
 	dialCtx, cancel := context.WithTimeout(ctx, e.timeout)
 	defer cancel()
-
 	var conn net.Conn
+	dialer := *e.dialer
+	if deadline, ok := dialCtx.Deadline(); ok {
+		dialer.Deadline = deadline
+	}
 	if e.tlsCfg != nil {
-		conn, err = tls.DialWithDialer(e.dialer, "tcp", address, e.tlsCfg)
+		conn, err = tls.DialWithDialer(&dialer, "tcp", address, e.tlsCfg)
 	} else {
-		conn, err = e.dialer.DialContext(dialCtx, "tcp", address)
+		conn, err = dialer.DialContext(dialCtx, "tcp", address)
 	}
 	if err != nil {
 		return fmt.Errorf("connect to zabbix %s: %w", address, err)
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(e.timeout))
-
 	if _, err := conn.Write(frame); err != nil {
 		return fmt.Errorf("send zabbix frame: %w", err)
 	}
@@ -209,7 +223,7 @@ func readSenderResponse(conn net.Conn) (senderResponse, error) {
 	if _, err := io.ReadFull(conn, header); err != nil {
 		return senderResponse{}, fmt.Errorf("read zabbix header: %w", err)
 	}
-	if string(header[:5]) != "ZBXD\x01" {
+	if string(header[:5]) != zabbixHeader {
 		return senderResponse{}, fmt.Errorf("unexpected zabbix header %q", string(header[:5]))
 	}
 	length := binary.LittleEndian.Uint64(header[5:13])

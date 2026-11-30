@@ -1,76 +1,103 @@
 package exporter
 
 import (
+	"context"
+	"encoding/json"
 	"io"
-	"log/slog"
-	"path/filepath"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
-	"github.com/otex/otex-podman/internal/config"
-	"github.com/otex/otex-podman/internal/contract"
+	"github.com/rsdenck/otex/podman/internal/config"
+	"github.com/rsdenck/otex/podman/internal/contract"
 )
 
-func exporterLogger() *slog.Logger {
-	return slog.New(slog.NewTextHandler(io.Discard, nil))
-}
-
-func TestZabbixKeyAndDiscoveryConversion(t *testing.T) {
-	obs := contractObservation("container", "cid1", "web")
-	if got := ZabbixKey(obs, "cpu_percent"); got != "podman.container.cpu_percent[cid1]" {
-		t.Fatalf("unexpected key: %s", got)
-	}
-	host := contractObservation("host", "host", "node")
-	if got := ZabbixKey(host, "api_available"); got != "podman.host.api_available" {
-		t.Fatalf("unexpected host key: %s", got)
-	}
-	if got := ZabbixDiscoveryKey("container"); got != "podman.container.discovery" {
-		t.Fatalf("unexpected discovery key: %s", got)
-	}
-	rows := DiscoveryToZabbix(contractDiscovery("container", map[string]string{"id": "cid1", "pod_name": "mypod"}))
-	if len(rows) != 1 {
-		t.Fatalf("unexpected rows: %#v", rows)
-	}
-	if rows[0]["{#PODMAN.ID}"] != "cid1" || rows[0]["{#PODMAN.POD_NAME}"] != "mypod" {
-		t.Fatalf("unexpected macros: %#v", rows[0])
-	}
-}
-
-func TestBuildCreatesEveryEnabledAdapter(t *testing.T) {
+func TestBuildEnablesEveryConfiguredAdapter(t *testing.T) {
 	cfg := config.Default()
-	cfg.Exporters.Zabbix = config.ZabbixConfig{Enabled: true, Server: "127.0.0.1:10051", Host: "node", BatchSize: 10}
-	cfg.Exporters.JSON = config.JSONConfig{Enabled: true, Path: filepath.Join(t.TempDir(), "batch.json")}
-	cfg.Exporters.HTTP = config.HTTPConfig{Enabled: true, URL: "http://127.0.0.1:8080/ingest"}
-	cfg.Exporters.Prometheus = config.PrometheusConfig{Enabled: true, Listen: "127.0.0.1:0", Path: "/metrics"}
-	cfg.Exporters.OTLP = config.OTLPConfig{Enabled: true, Endpoint: "http://127.0.0.1:4318/v1/metrics"}
+	cfg.Exporters.Zabbix.Enabled = true
+	cfg.Exporters.JSON.Enabled = true
+	cfg.Exporters.HTTP.Enabled = true
+	cfg.Exporters.HTTP.URL = "http://127.0.0.1:1/ingest"
+	cfg.Exporters.Prometheus.Enabled = true
+	cfg.Exporters.Prometheus.Listen = "127.0.0.1:0"
+	cfg.Exporters.OTLP.Enabled = true
+	cfg.Exporters.OTLP.Endpoint = "http://127.0.0.1:1/otlp"
+	cfg.Exporters.OTLPLogs.Enabled = true
+	cfg.Exporters.OTLPLogs.Endpoint = "http://127.0.0.1:1/otlp"
+	cfg.Exporters.OTLPTraces.Enabled = true
+	cfg.Exporters.OTLPTraces.Endpoint = "http://127.0.0.1:1/otlp"
 
-	exporters, err := Build(cfg, exporterLogger())
+	adapters, err := Build(cfg, nil)
 	if err != nil {
-		t.Fatalf("Build failed: %v", err)
+		t.Fatalf("Build() error = %v", err)
 	}
-	if len(exporters) != 5 {
-		t.Fatalf("expected 5 exporters, got %d", len(exporters))
-	}
-	if err := CloseAll(exporters); err != nil {
-		t.Fatalf("CloseAll failed: %v", err)
+	if len(adapters) != 7 {
+		t.Fatalf("Build() returned %d adapters, want 7", len(adapters))
 	}
 }
 
-func TestBuildReturnsNoAdaptersByDefault(t *testing.T) {
-	exporters, err := Build(config.Default(), exporterLogger())
+type capturedSignal struct {
+	signal  string
+	payload map[string]any
+}
+
+func TestExportFanOutOverHTTP(t *testing.T) {
+	payloads := make(chan capturedSignal, 8)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal(body, &decoded); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		payloads <- capturedSignal{signal: r.Header.Get("X-OTEX-Signal"), payload: decoded}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer server.Close()
+
+	cfg := config.Default()
+	cfg.Exporters.HTTP.Enabled = true
+	cfg.Exporters.HTTP.URL = server.URL
+	adapters, err := Build(cfg, nil)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("Build() error = %v", err)
 	}
-	if len(exporters) != 0 {
-		t.Fatalf("expected no exporters, got %d", len(exporters))
+	defer func() { _ = CloseAll(adapters) }()
+
+	batch := contract.NewBatch()
+	obs := contract.NewObservation("container", "abc123", "web")
+	obs.Set("cpu_usage_percent", contract.TypeGauge, "%", 12.5)
+	batch.MergeObservation(obs)
+	record := contract.NewLogRecord("container", "abc123", "INFO", 9, "container started")
+	batch.AddLog(record)
+	span := contract.NewTraceSpan("trace-1", "span-1", "collect.container", "INTERNAL", time.Now(), time.Now())
+	batch.AddTrace(span)
+
+	ctx := context.Background()
+	for _, adapter := range adapters {
+		if err := adapter.Export(ctx, &batch); err != nil {
+			t.Fatalf("Export(%s) error = %v", adapter.Name(), err)
+		}
 	}
-}
 
-func contractObservation(entity, id, name string) contract.Observation {
-	obs := contract.NewObservation(entity, id, name)
-	obs.Set("cpu_percent", contract.TypeGauge, "percent", 1.5)
-	return obs
-}
-
-func contractDiscovery(name string, row map[string]string) contract.Discovery {
-	return contract.Discovery{Name: name, Data: []map[string]string{row}}
+	seen := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		select {
+		case captured := <-payloads:
+			if captured.payload == nil {
+				t.Fatal("empty payload")
+			}
+			seen[captured.signal] = true
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for exported payload")
+		}
+	}
+	for _, signal := range []string{"metrics", "logs", "traces"} {
+		if !seen[signal] {
+			t.Errorf("signal %s was not exported", signal)
+		}
+	}
 }

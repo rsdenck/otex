@@ -5,6 +5,8 @@ package collector
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"net/url"
@@ -12,18 +14,20 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
-	"github.com/otex/otex-podman/internal/client"
-	"github.com/otex/otex-podman/internal/config"
-	"github.com/otex/otex-podman/internal/contract"
+	"github.com/rsdenck/otex/podman/internal/client"
+	"github.com/rsdenck/otex/podman/internal/config"
+	"github.com/rsdenck/otex/podman/internal/contract"
 )
 
 // Collector coordinates all Podman collectors.
 type Collector struct {
-	client   *client.Client
-	cfg      config.Config
-	logger   *slog.Logger
-	hostName string
+	client        *client.Client
+	cfg           config.Config
+	logger        *slog.Logger
+	hostName      string
+	lastEventTime int64
 }
 
 // New creates a collector.
@@ -34,7 +38,8 @@ func New(cfg config.Config, api *client.Client, logger *slog.Logger) *Collector 
 	return &Collector{client: api, cfg: cfg, logger: logger, hostName: cfg.HostName}
 }
 
-// Collect runs every enabled collector and returns a validated batch.
+// Collect runs every enabled collector and returns a validated batch. Each
+// collector emits an instrumentation span; failures are degraded, not fatal.
 func (c *Collector) Collect(ctx context.Context) (contract.Batch, error) {
 	batch := contract.NewBatch()
 	host := contract.NewObservation("host", "host", c.hostName)
@@ -45,52 +50,127 @@ func (c *Collector) Collect(ctx context.Context) (contract.Batch, error) {
 		if err == nil {
 			return
 		}
-		message := fmt.Sprintf("%s: %v", name, err)
-		failures = append(failures, message)
+		failures = append(failures, fmt.Sprintf("%s: %v", name, err))
 		c.logger.Warn("collector failed", "collector", name, "error", err.Error())
 	}
 
-	// Availability is measured independently of resource collectors.
-	pingErr := c.client.Ping(ctx)
-	if pingErr != nil {
-		addFailure("ping", pingErr)
+	traceID := traceIDFor(c.hostName, batch.TimestampNS)
+	run := func(name string, fn func() error) error {
+		start := time.Now()
+		err := fn()
+		batch.AddTrace(newSpan(traceID, name, start, time.Now(), err))
+		addFailure(name, err)
+		return err
 	}
+
+	pingErr := run("ping", func() error { return c.client.Ping(ctx) })
 	host.Set("api_available", contract.TypeGauge, "boolean", boolToInt(pingErr == nil))
 	host.Set("api_error", contract.TypeInfo, "string", errorText(pingErr))
 
 	if c.cfg.Collectors.Info {
-		addFailure("info", c.collectInfo(ctx, &batch))
+		_ = run("info", func() error { return c.collectInfo(ctx, &batch) })
+	}
+	if c.cfg.Collectors.Version {
+		_ = run("version", func() error { return c.collectVersion(ctx, &batch) })
 	}
 	if c.cfg.Collectors.HostProc {
-		c.collectHostProc(&batch)
+		_ = run("host_proc", func() error { c.collectHostProc(&batch); return nil })
 	}
 	if c.cfg.Collectors.SystemDF {
-		addFailure("system_df", c.collectSystemDF(ctx, &batch))
+		_ = run("system_df", func() error { return c.collectSystemDF(ctx, &batch) })
+	}
+	if c.cfg.Collectors.Events {
+		_ = run("events", func() error { return c.collectEvents(ctx, &batch) })
+	}
+	if c.cfg.Collectors.Secrets {
+		_ = run("secrets", func() error { return c.collectSecrets(ctx, &batch) })
+	}
+	if c.cfg.Collectors.Configs {
+		_ = run("configs", func() error { return c.collectConfigs(ctx, &batch) })
 	}
 
-	containerRows := []map[string]string{}
+	var containerRows []map[string]string
 	if c.cfg.Collectors.Containers {
-		var err error
-		containerRows, err = c.collectContainers(ctx, &batch)
-		addFailure("containers", err)
+		_ = run("containers", func() error {
+			var err error
+			containerRows, err = c.collectContainers(ctx, &batch)
+			return err
+		})
 	}
 	if c.cfg.Collectors.Inspect && len(containerRows) > 0 {
-		addFailure("inspect", c.collectInspect(ctx, &batch, containerRows))
+		_ = run("container_inspect", func() error { return c.collectInspect(ctx, &batch, containerRows) })
+	}
+	if c.cfg.Collectors.ContainerStats && len(containerRows) > 0 {
+		_ = run("container_stats", func() error { return c.collectContainerStats(ctx, &batch, containerRows) })
+	}
+	if c.cfg.Collectors.ContainerLogs && len(containerRows) > 0 {
+		_ = run("container_logs", func() error { return c.collectContainerLogs(ctx, &batch, containerRows) })
+	}
+	if c.cfg.Collectors.ContainerTop && len(containerRows) > 0 {
+		_ = run("container_top", func() error { return c.collectContainerTop(ctx, &batch, containerRows) })
+	}
+	if c.cfg.Collectors.ContainerChanges && len(containerRows) > 0 {
+		_ = run("container_changes", func() error { return c.collectContainerChanges(ctx, &batch, containerRows) })
 	}
 	if c.cfg.Collectors.Stats {
-		addFailure("stats", c.collectStats(ctx, &batch))
+		_ = run("stats", func() error { return c.collectStats(ctx, &batch) })
 	}
+
+	var podRows []map[string]string
 	if c.cfg.Collectors.Pods {
-		addFailure("pods", c.collectPods(ctx, &batch))
+		_ = run("pods", func() error {
+			var err error
+			podRows, err = c.collectPods(ctx, &batch)
+			return err
+		})
 	}
+	if c.cfg.Collectors.PodInspect && len(podRows) > 0 {
+		_ = run("pod_inspect", func() error { return c.collectPodInspect(ctx, &batch, podRows) })
+	}
+	if c.cfg.Collectors.PodStats && len(podRows) > 0 {
+		_ = run("pod_stats", func() error { return c.collectPodStats(ctx, &batch, podRows) })
+	}
+	if c.cfg.Collectors.PodTop && len(podRows) > 0 {
+		_ = run("pod_top", func() error { return c.collectPodTop(ctx, &batch, podRows) })
+	}
+
+	var imageRows []map[string]string
 	if c.cfg.Collectors.Images {
-		addFailure("images", c.collectImages(ctx, &batch))
+		_ = run("images", func() error {
+			var err error
+			imageRows, err = c.collectImages(ctx, &batch)
+			return err
+		})
 	}
+	if c.cfg.Collectors.ImageInspect && len(imageRows) > 0 {
+		_ = run("image_inspect", func() error { return c.collectImageInspect(ctx, &batch, imageRows) })
+	}
+	if c.cfg.Collectors.ImageHistory && len(imageRows) > 0 {
+		_ = run("image_history", func() error { return c.collectImageHistory(ctx, &batch, imageRows) })
+	}
+
+	var volumeRows []map[string]string
 	if c.cfg.Collectors.Volumes {
-		addFailure("volumes", c.collectVolumes(ctx, &batch))
+		_ = run("volumes", func() error {
+			var err error
+			volumeRows, err = c.collectVolumes(ctx, &batch)
+			return err
+		})
 	}
+	if c.cfg.Collectors.VolumeInspect && len(volumeRows) > 0 {
+		_ = run("volume_inspect", func() error { return c.collectVolumeInspect(ctx, &batch, volumeRows) })
+	}
+
+	var networkRows []map[string]string
 	if c.cfg.Collectors.Networks {
-		addFailure("networks", c.collectNetworks(ctx, &batch))
+		_ = run("networks", func() error {
+			var err error
+			networkRows, err = c.collectNetworks(ctx, &batch)
+			return err
+		})
+	}
+	if c.cfg.Collectors.NetworkInspect && len(networkRows) > 0 {
+		_ = run("network_inspect", func() error { return c.collectNetworkInspect(ctx, &batch, networkRows) })
 	}
 
 	hostObs := findObservation(&batch, "host", "host")
@@ -108,6 +188,22 @@ func (c *Collector) Collect(ctx context.Context) (contract.Batch, error) {
 		return batch, fmt.Errorf("generated invalid batch: %w", err)
 	}
 	return batch, nil
+}
+
+func traceIDFor(host string, timestamp int64) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%d", host, timestamp)))
+	return hex.EncodeToString(sum[:16])
+}
+
+func newSpan(traceID, name string, start, end time.Time, err error) contract.TraceSpan {
+	spanIDSum := sha256.Sum256([]byte(name))
+	span := contract.NewTraceSpan(traceID, hex.EncodeToString(spanIDSum[:8]), "collect."+name, "INTERNAL", start, end)
+	if err != nil {
+		span.StatusCode = "STATUS_CODE_ERROR"
+		span.StatusMessage = err.Error()
+	}
+	span.SetAttribute("collector", name)
+	return span
 }
 
 func (c *Collector) collectInfo(ctx context.Context, batch *contract.Batch) error {
@@ -363,18 +459,18 @@ func (c *Collector) collectStats(ctx context.Context, batch *contract.Batch) err
 	return nil
 }
 
-func (c *Collector) collectPods(ctx context.Context, batch *contract.Batch) error {
+func (c *Collector) collectPods(ctx context.Context, batch *contract.Batch) ([]map[string]string, error) {
 	var items []map[string]any
 	if err := c.client.GetJSON(ctx, "/pods/json", &items); err != nil {
-		return err
+		return nil, err
 	}
 	include, err := compileInclude(c.cfg.Filters.PodNameInclude)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	exclude, err := compileExclude(c.cfg.Filters.PodNameExclude)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	rows := []map[string]string{}
 	for _, item := range items {
@@ -400,13 +496,13 @@ func (c *Collector) collectPods(ctx context.Context, batch *contract.Batch) erro
 		rows = append(rows, map[string]string{"id": id, "name": name, "namespace": asString(item["Namespace"])})
 	}
 	batch.AddDiscovery("pod", rows)
-	return nil
+	return rows, nil
 }
 
-func (c *Collector) collectImages(ctx context.Context, batch *contract.Batch) error {
+func (c *Collector) collectImages(ctx context.Context, batch *contract.Batch) ([]map[string]string, error) {
 	var items []map[string]any
 	if err := c.client.GetCachedJSON(ctx, "/images/json", &items); err != nil {
-		return err
+		return nil, err
 	}
 	rows := []map[string]string{}
 	for _, item := range items {
@@ -422,13 +518,13 @@ func (c *Collector) collectImages(ctx context.Context, batch *contract.Batch) er
 		rows = append(rows, map[string]string{"id": id, "tag": tag})
 	}
 	batch.AddDiscovery("image", rows)
-	return nil
+	return rows, nil
 }
 
-func (c *Collector) collectVolumes(ctx context.Context, batch *contract.Batch) error {
+func (c *Collector) collectVolumes(ctx context.Context, batch *contract.Batch) ([]map[string]string, error) {
 	var items []map[string]any
 	if err := c.client.GetCachedJSON(ctx, "/volumes/json", &items); err != nil {
-		return err
+		return nil, err
 	}
 	rows := []map[string]string{}
 	for _, item := range items {
@@ -444,13 +540,13 @@ func (c *Collector) collectVolumes(ctx context.Context, batch *contract.Batch) e
 		rows = append(rows, map[string]string{"name": name, "driver": asString(item["Driver"])})
 	}
 	batch.AddDiscovery("volume", rows)
-	return nil
+	return rows, nil
 }
 
-func (c *Collector) collectNetworks(ctx context.Context, batch *contract.Batch) error {
+func (c *Collector) collectNetworks(ctx context.Context, batch *contract.Batch) ([]map[string]string, error) {
 	var items []map[string]any
 	if err := c.client.GetCachedJSON(ctx, "/networks/json", &items); err != nil {
-		return err
+		return nil, err
 	}
 	rows := []map[string]string{}
 	for _, item := range items {
@@ -466,7 +562,7 @@ func (c *Collector) collectNetworks(ctx context.Context, batch *contract.Batch) 
 		rows = append(rows, map[string]string{"id": id, "name": name})
 	}
 	batch.AddDiscovery("network", rows)
-	return nil
+	return rows, nil
 }
 
 func findObservation(batch *contract.Batch, entity, id string) *contract.Observation {

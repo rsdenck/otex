@@ -12,11 +12,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/otex/otex-podman/internal/client"
-	"github.com/otex/otex-podman/internal/collector"
-	"github.com/otex/otex-podman/internal/config"
-	"github.com/otex/otex-podman/internal/contract"
-	"github.com/otex/otex-podman/internal/exporter"
+	"github.com/rsdenck/otex/podman/internal/client"
+	"github.com/rsdenck/otex/podman/internal/collector"
+	"github.com/rsdenck/otex/podman/internal/config"
+	"github.com/rsdenck/otex/podman/internal/contract"
+	"github.com/rsdenck/otex/podman/internal/exporter"
 )
 
 var (
@@ -106,7 +106,7 @@ func runCycle(ctx context.Context, coll *collector.Collector, exporters []export
 		return fmt.Errorf("collect batch: %w", err)
 	}
 	for _, ex := range exporters {
-		if err := ex.Export(ctx, batch); err != nil {
+		if err := ex.Export(ctx, &batch); err != nil {
 			logger.Error("export failed", "exporter", ex.Name(), "error", err.Error())
 			continue
 		}

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otex/otex-podman/internal/config"
+	"github.com/rsdenck/otex/podman/internal/config"
 )
 
 func testConfig(endpoint string) config.Config {

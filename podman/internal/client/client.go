@@ -23,7 +23,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/otex/otex-podman/internal/config"
+	"github.com/rsdenck/otex/podman/internal/config"
 )
 
 const maxResponseBytes = 64 << 20
@@ -291,7 +291,7 @@ func (c *Client) doGet(ctx context.Context, target *url.URL) ([]byte, error) {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "otex-podman/0.1.0")
+	req.Header.Set("User-Agent", "otex-podman/0.2.0")
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}

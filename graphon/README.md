@@ -1,12 +1,12 @@
-OTEX - Hub de Exporters para OpenTelemetry (OTEL)
+OTEX - Open Telemetry Exporter
 
-> Este README descreve o módulo Graphon/gg-exporter. A visão atual de responsabilidades do projeto está no [README raiz](../../README.md); templates Zabbix são mantidos no repositório [ZT](https://github.com/rsdenck/zt).
+> Este README descreve o módulo Graphon/gg-exporter. A visão geral do projeto está no [README raiz](../README.md).
 
 Visão geral
-- OTEX é um hub para exporters de OpenTelemetry. O objetivo é facilitar a integração de diferentes exporters com backends diversos, começando pelo goglobal exporter, que envia métricas para Zabbix via zabbix_sender.
+- OTEX é a coleção pessoal (`rsdenck`) de exporters Go para aplicações. O objetivo é exportar telemetria via OTLP para qualquer backend — inclusive Zabbix APM e coroot.com — começando pelo goglobal exporter, que envia métricas para Zabbix via sender em Go puro.
 
 Arquitetura do projeto
-- Exporter goglobal (gg-exporter) faz a coleta de métricas em várias camadas e envia para o Zabbix usando zabbix_sender.
+- Exporter goglobal (gg-exporter) faz a coleta de métricas em várias camadas e envia para o Zabbix usando o protocolo sender implementado em Go, sem binário externo.
 - Metricas cobertas: ver seção de métricas abaixo.
 - Instalação: instala o gg-exporter como binário Windows (.exe) via installer; distribuição de artefatos via Release no GitHub.
 - CI/CD: pipeline continua para build de binários (Linux/Windows), publicando o .exe no Release. Sem ARGO CD/K8s no pipeline (conforme ajuste solicitado).
@@ -99,4 +99,4 @@ Métricas suportadas (resumo por camada)
   - goglobal.service.crash_total
 
 Notas finais
-- Este README é o guia principal para o OTEX como Hub de Exporters para OTEL. A ideia é manter a simplicidade de distribuição com um instalador Windows, sem dependência de ARGO CD/K8s no pipeline de produção atual.
+- Este README descreve o módulo Graphon do OTEX. A ideia é manter a simplicidade de distribuição com um instalador Windows, sem dependência de ARGO CD/K8s no pipeline de produção atual.

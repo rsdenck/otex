@@ -1,60 +1,68 @@
-# OTEX — OpenTelemetry Exporters Hub
+# OTEX — Open Telemetry Exporter
 
-OTEX é a camada de instrumentação e telemetria da plataforma. Ele reúne módulos independentes e reutilizáveis para coletar, normalizar e exportar sinais (métricas, logs e traces) de tecnologias como Node.js, Java/Spring Boot, .NET, Python, Go, PostgreSQL, Redis, MongoDB, Nginx, Ceph, VMware, Proxmox e Veeam.
+OTEX é a coleção pessoal de exporters Go mantida por `rsdenck` para instrumentar aplicações e sistemas e exportar sua telemetria via OTLP para qualquer backend, inclusive **Zabbix APM** e **coroot.com**.
 
-O projeto **não** é uma coleção de templates Zabbix. Templates, discovery, triggers, macros, gráficos e dashboards vivem no repositório **[ZT](https://github.com/rsdenck/zt)**.
+O projeto é independente de backend: nenhum módulo exige um destino específico. Cada exporter publica sinais padronizados — métricas, logs e traces — e deixa a escolha do consumidor para quem opera a aplicação.
 
 ## Responsabilidades
 
-| Camada | Repositório | Responsabilidade |
+O OTEX cuida de toda a cadeia entre a fonte e o backend:
+
+- **coleta:** leitura de APIs, sockets, arquivos e processos de tecnologias como Go, Node.js, Java/Spring Boot, .NET, Python, PostgreSQL, Redis, MongoDB, Nginx, Ceph, VMware e Veeam;
+- **normalização:** conversão de dados brutos em séries com nomes estáveis, unidades explícitas e identificadores de baixa cardinalidade;
+- **contrato:** versão pública e documentada do formato de cada fonte, com regras claras de compatibilidade;
+- **exportação:** adapters independentes para OTLP, Prometheus, Zabbix APM, Coroot e HTTP/JSON;
+- **distribuição:** binários, installers, units de serviço, CI, changelog e releases versionadas por módulo;
+- **documentação:** requisitos de permissão, configuração, segurança e catálogo de métricas de cada fonte.
+
+O OTEX **não** define regras de apresentação, agrupamento ou interpretação operacional dos dados. Essas decisões pertencem ao backend escolhido.
+
+## Backends suportados
+
+| Backend | Formato de entrada | Uso típico |
 | --- | --- | --- |
-| Instrumentação/coleta | OTEX | Exporters, receivers, SDKs, auto-instrumentação, Collectors, adapters e normalização de telemetria |
-| Monitoramento/observabilidade | ZT | Templates Zabbix, LLD, itens, triggers, macros, gráficos, dashboards e integração com dados coletados |
+| OTLP | OTLP/HTTP JSON (gRPC via OTel Collector) | pipelines OpenTelemetry e APM |
+| Prometheus | text exposition | scraping de métricas locais |
+| Zabbix APM | OTLP ou Zabbix sender em Go puro | telemetria de aplicações e infraestrutura no Zabbix |
+| Coroot | OTLP | correlação entre métricas, logs e traces |
+| HTTP/JSON | POST de lote normalizado | integrações próprias e arquivamento |
 
-### OTEX faz
+O contrato genérico de telemetria está em [`docs/TELEMETRY-CONTRACT.md`](docs/TELEMETRY-CONTRACT.md). Os contratos versionados estão em [`podman/contract/README.md`](podman/contract/README.md) (`podman.inventory.v2.0.0`) e no README do módulo Linux (`linux.inventory.v1.0.0`).
 
-- expõe telemetria em formatos abertos (OTLP, Prometheus, Zabbix sender/HTTP, JSON normalizado);
-- mantém módulos desacoplados, com contratos de dados versionados;
-- fornece binários/installers e pipelines de build/release;
-- documenta requisitos de permissão e configuração de cada fonte.
-
-### OTEX não faz
-
-- não define templates Zabbix como responsabilidade principal;
-- não duplica LLD/triggers/dashboards já mantidos no ZT;
-- não exige Zabbix como backend obrigatório — o acoplamento é feito por adapters.
-
-## Contrato de integração OTEX ↔ ZT
-
-O contrato está documentado em [`docs/INTEGRATION-ZT.md`](docs/INTEGRATION-ZT.md). Resumo:
-
-1. OTEX publica dados com **nomes estáveis**, **tipos primitivos** e **metadados explícitos** (`entity`, `source`, `id`, `timestamp`).
-2. ZT consome esses dados por Agent/Agent 2, HTTP, SNMP, APIs ou consultas APM/OTLP.
-3. Mudanças de contrato são versionadas; quebras exigem nova versão do template no ZT.
-4. Nenhum módulo OTEX depende da estrutura interna de um template ZT.
-
-## Estrutura atual
+## Estrutura
 
 ```text
 otex/
 ├── README.md
 ├── docs/
 │   ├── ARCHITECTURE.md
-│   ├── INTEGRATION-ZT.md
-│   └── LEGACY-TEMPLATES.md
-├── graphon/                 # exporter Go goglobal (gg-exporter)
+│   └── TELEMETRY-CONTRACT.md
+├── graphon/                     # exporter Go goglobal (gg-exporter)
 │   ├── cmd/exporter/
 │   ├── internal/
 │   ├── installer/windows/
-│   ├── zt/                  # legado: ver docs/LEGACY-TEMPLATES.md
 │   └── README.md
-├── podman/                  # exporter Go Podman (otex-podman)
+├── sdk/go/                      # módulo Go compartilhado (github.com/rsdenck/otex/sdk/go)
+│   ├── config/                  # configuração dos adapters
+│   ├── contract/                # lote, observações, logs, traces e validação
+│   ├── exporter/                # adapters OTLP, Prometheus, Zabbix, HTTP/JSON e JSON
+│   └── README.md
+├── podman/                      # exporter Go Podman (otex-podman 0.2.0)
 │   ├── cmd/podman-exporter/
 │   ├── internal/{client,collector,config,contract,exporter}/
-│   ├── contract/            # contrato versionado podman.inventory.v1.0.0
-│   ├── examples/            # config.json e units systemd
+│   ├── contract/                # podman.inventory.v2.0.0
+│   ├── examples/                # config.json e units systemd
+│   ├── CHANGELOG.md
+│   ├── RELEASE_NOTES.md
 │   └── README.md
-├── otel-zabbix-agent/       # scaffolding OpenTelemetry
+├── linux/                       # exporter Go Linux (otex-linux 0.1.0)
+│   ├── cmd/linux-exporter/
+│   ├── internal/{collector,config,contract,exporter}/
+│   ├── examples/                # config.json e unit systemd
+│   ├── CHANGELOG.md
+│   ├── RELEASE_NOTES.md
+│   └── README.md
+├── otel-zabbix-agent/           # scaffolding OpenTelemetry
 ├── ceph/
 ├── fortianalyzrer/
 ├── scvmm/
@@ -62,16 +70,18 @@ otex/
 └── veeam/
 ```
 
-Módulos com apenas `.md` são catálogos de métricas/requisitos; implementações devem ser adicionadas como módulos independentes, sem transformar o repositório em uma coleção de templates.
+Diretórios com apenas `.md` são catálogos de métricas e requisitos; implementações são adicionadas como módulos Go independentes.
 
 ## Build local
 
-Requisitos: Go 1.23+ para módulos novos. O módulo legado `graphon` declara `go 1.25.0` em seu `go.mod`.
+Requisitos: Go 1.23+ para os módulos novos. O módulo `graphon` declara `go 1.25.0` em seu `go.mod`. Os módulos Podman e Linux usam um `replace` local para o SDK, então não é preciso publicá-lo antes de compilar.
+
+SDK Go compartilhado:
 
 ```bash
-cd graphon
-go mod tidy
-go build -o gg-exporter ./cmd/exporter
+cd sdk/go
+go vet ./...
+go test -race ./...
 ```
 
 Para o exporter Podman:
@@ -83,7 +93,22 @@ go build -o podman-exporter ./cmd/podman-exporter
 ./podman-exporter -version
 ```
 
-O contrato consumido pelo ZT está em [`podman/contract/README.md`](podman/contract/README.md). Releases são publicadas por tags `podman/vX.Y.Z`, independentes dos outros módulos.
+Para o exporter Linux:
+
+```bash
+cd linux
+go test -race ./...
+go build -o linux-exporter ./cmd/linux-exporter
+./linux-exporter -version
+```
+
+Para o exporter Graphon:
+
+```bash
+cd graphon
+go mod tidy
+go build -o gg-exporter ./cmd/exporter
+```
 
 Para o scaffolding OTEL:
 
@@ -93,21 +118,39 @@ go mod tidy
 go build ./...
 ```
 
-## Distribuição
+## Release
 
-Os workflows em `.github/workflows/` e `graphon/.github/workflows/` geram binários Linux/Windows e publicam releases. Não há dependência de ARGO CD ou Kubernetes no ambiente de produção atual.
+Cada módulo é versionado e publicado de forma independente, com changelog e notas próprias:
+
+| Módulo | Tag | Conteúdo publicado |
+| --- | --- | --- |
+| SDK Go | `sdk/go/vX.Y.Z` | código-fonte em arquivo, `checksums.txt` (SHA-256) e changelog; não há binário |
+| Podman | `podman/vX.Y.Z` | binários `podman-exporter-linux-amd64` e `podman-exporter-linux-arm64`, `checksums.txt`, changelog e release notes |
+| Linux | `linux/vX.Y.Z` | binários `linux-exporter-linux-amd64` e `linux-exporter-linux-arm64`, `checksums.txt`, changelog e release notes |
+
+Uma mudança `MAJOR` no contrato exige nova versão do módulo e atualização dos consumidores; mudanças `MINOR` e `PATCH` preservam os consumidores existentes. As versões atuais são SDK Go `0.1.0`, Podman `0.2.0` (contrato `podman.inventory.v2.0.0`) e Linux `0.1.0` (contrato `linux.inventory.v1.0.0`).
+
+Os workflows em `.github/workflows/` e `graphon/.github/workflows/` geram os binários Linux/Windows e publicam as releases. Não há dependência de ARGO CD ou Kubernetes no ambiente de produção atual.
 
 ## Compatibilidade
 
-- Zabbix: 8.0+ quando o dado for consumido por templates ZT atuais.
-- Agent 2: 8.0+ para plugins nativos.
-- Formatos: OTLP/HTTP, OTLP/gRPC, JSON, Zabbix sender.
+- Go 1.23+ para build dos módulos novos.
+- OTLP 1.x para integrações APM, inclusive Zabbix APM e Coroot.
+- Prometheus text exposition para scraping.
+- Zabbix 8.0+ quando usado como backend.
+- Agent 2 8.0+ quando um plugin nativo for usado no host.
+
+Nenhum exporter depende de interpretador externo: não são necessários Python, Bash, Node.js, Rust nem o binário `zabbix_sender` em runtime.
 
 ## Contribuição
 
-- Use nomes de métricas estáveis e documentados.
-- Adicione testes para parsing/normalização ao introduzir uma fonte.
-- Não adicione templates Zabbix aqui; abra uma issue/PR no ZT.
+Contribuições são bem-vindas:
+
+- use nomes de métricas e chaves estáveis, documentados no contrato da fonte;
+- adicione testes de parsing e normalização ao introduzir uma nova fonte;
+- mantenha os adapters desacoplados e sem dependência de um backend específico;
+- descreva permissões mínimas e segredos por variável de ambiente ou arquivo;
+- abra uma issue ou PR com propostas, correções e novos exporters.
 
 ## Licença
 

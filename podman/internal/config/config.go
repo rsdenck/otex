@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	sdkconfig "github.com/rsdenck/otex/sdk/go/config"
 )
 
 // Config is the complete runtime configuration.
@@ -57,19 +59,39 @@ type AuthConfig struct {
 	TokenFile string `json:"token_file"`
 }
 
-// CollectorConfig enables or disables each independent collector.
+// CollectorConfig enables or disables each independent collector. Every
+// collector is optional so operators can trade coverage for API load.
 type CollectorConfig struct {
-	Info       bool `json:"info"`
-	Containers bool `json:"containers"`
-	Stats      bool `json:"stats"`
-	Inspect    bool `json:"inspect"`
-	Pods       bool `json:"pods"`
-	Images     bool `json:"images"`
-	Volumes    bool `json:"volumes"`
-	Networks   bool `json:"networks"`
-	SystemDF   bool `json:"system_df"`
-	HostProc   bool `json:"host_proc"`
-	InspectMax int  `json:"inspect_max_per_cycle"`
+	Info             bool `json:"info"`
+	Version          bool `json:"version"`
+	Containers       bool `json:"containers"`
+	Stats            bool `json:"stats"`
+	Inspect          bool `json:"inspect"`
+	ContainerStats   bool `json:"container_stats"`
+	ContainerLogs    bool `json:"container_logs"`
+	ContainerTop     bool `json:"container_top"`
+	ContainerChanges bool `json:"container_changes"`
+	Pods             bool `json:"pods"`
+	PodInspect       bool `json:"pod_inspect"`
+	PodStats         bool `json:"pod_stats"`
+	PodTop           bool `json:"pod_top"`
+	Images           bool `json:"images"`
+	ImageInspect     bool `json:"image_inspect"`
+	ImageHistory     bool `json:"image_history"`
+	Volumes          bool `json:"volumes"`
+	VolumeInspect    bool `json:"volume_inspect"`
+	Networks         bool `json:"networks"`
+	NetworkInspect   bool `json:"network_inspect"`
+	SystemDF         bool `json:"system_df"`
+	Events           bool `json:"events"`
+	Secrets          bool `json:"secrets"`
+	Configs          bool `json:"configs"`
+	HostProc         bool `json:"host_proc"`
+	InspectMax       int  `json:"inspect_max_per_cycle"`
+	LogTail          int  `json:"log_tail_lines"`
+	LogMaxBytes      int  `json:"log_max_bytes"`
+	TopPids          int  `json:"top_pids"`
+	EventLookback    int  `json:"event_lookback_seconds"`
 }
 
 // FilterConfig keeps discovery cardinality bounded.
@@ -80,52 +102,16 @@ type FilterConfig struct {
 	PodNameExclude       string `json:"pod_name_exclude"`
 }
 
-// ExportersConfig groups all supported output adapters.
-type ExportersConfig struct {
-	Zabbix     ZabbixConfig     `json:"zabbix"`
-	JSON       JSONConfig       `json:"json"`
-	HTTP       HTTPConfig       `json:"http"`
-	Prometheus PrometheusConfig `json:"prometheus"`
-	OTLP       OTLPConfig       `json:"otlp"`
-}
-
-// ZabbixConfig selects the pure-Go Zabbix sender adapter.
-type ZabbixConfig struct {
-	Enabled     bool   `json:"enabled"`
-	Server      string `json:"server"`
-	Host        string `json:"host"`
-	TLS         bool   `json:"tls"`
-	TLSCAFile   string `json:"tls_ca_file"`
-	TLSInsecure bool   `json:"tls_insecure_skip_verify"`
-	BatchSize   int    `json:"batch_size"`
-}
-
-// JSONConfig writes the normalized batch as JSON to stdout or a file.
-type JSONConfig struct {
-	Enabled bool   `json:"enabled"`
-	Path    string `json:"path"`
-}
-
-// HTTPConfig posts the normalized batch to an HTTP/JSON endpoint.
-type HTTPConfig struct {
-	Enabled bool              `json:"enabled"`
-	URL     string            `json:"url"`
-	Headers map[string]string `json:"headers"`
-}
-
-// PrometheusConfig exposes a Prometheus text endpoint.
-type PrometheusConfig struct {
-	Enabled bool   `json:"enabled"`
-	Listen  string `json:"listen"`
-	Path    string `json:"path"`
-}
-
-// OTLPConfig posts OTLP/HTTP JSON metrics to a collector.
-type OTLPConfig struct {
-	Enabled  bool              `json:"enabled"`
-	Endpoint string            `json:"endpoint"`
-	Headers  map[string]string `json:"headers"`
-}
+// Exporter configuration is defined once in the shared Go SDK. Aliases keep
+// module-specific code and tests readable while avoiding duplicate adapters.
+type (
+	ExportersConfig  = sdkconfig.ExportersConfig
+	ZabbixConfig     = sdkconfig.ZabbixConfig
+	JSONConfig       = sdkconfig.JSONConfig
+	HTTPConfig       = sdkconfig.HTTPConfig
+	PrometheusConfig = sdkconfig.PrometheusConfig
+	OTLPConfig       = sdkconfig.OTLPConfig
+)
 
 // Default returns a safe, non-destructive configuration. No exporter is
 // enabled by default, so the exporter cannot accidentally send data.
@@ -139,9 +125,15 @@ func Default() Config {
 		Retry:      RetryConfig{MaxAttempts: 3, InitialBackoff: 200, MaxBackoff: 5000},
 		Auth:       AuthConfig{TokenEnv: "OTEX_PODMAN_TOKEN"},
 		Collectors: CollectorConfig{
-			Info: true, Containers: true, Stats: true, Inspect: true,
-			Pods: true, Images: true, Volumes: true, Networks: true,
-			SystemDF: true, HostProc: true, InspectMax: 50,
+			Info: true, Version: true, Containers: true, Stats: true, Inspect: true,
+			ContainerStats: true, ContainerLogs: false, ContainerTop: true, ContainerChanges: true,
+			Pods: true, PodInspect: true, PodStats: true, PodTop: true,
+			Images: true, ImageInspect: true, ImageHistory: false,
+			Volumes: true, VolumeInspect: true,
+			Networks: true, NetworkInspect: true,
+			SystemDF: true, Events: true, Secrets: true, Configs: true,
+			HostProc: true, InspectMax: 50, LogTail: 100, LogMaxBytes: 1 << 20,
+			TopPids: 10, EventLookback: 300,
 		},
 		Filters: FilterConfig{
 			ContainerNameInclude: ".*",
@@ -201,6 +193,8 @@ func (c *Config) applyEnv() {
 	overrideString("OTEX_PODMAN_TOKEN_FILE", &c.Auth.TokenFile)
 	overrideInt("OTEX_PODMAN_INTERVAL_SECONDS", &c.IntervalRaw)
 	overrideInt("OTEX_PODMAN_TIMEOUT_SECONDS", &c.TimeoutRaw)
+	overrideInt("OTEX_PODMAN_LOG_TAIL", &c.Collectors.LogTail)
+	overrideInt("OTEX_PODMAN_LOG_MAX_BYTES", &c.Collectors.LogMaxBytes)
 }
 
 func overrideString(key string, target *string) {
@@ -242,6 +236,12 @@ func (c Config) Validate() error {
 	if c.Retry.MaxAttempts < 1 || c.Retry.InitialBackoff < 0 || c.Retry.MaxBackoff < c.Retry.InitialBackoff {
 		return errors.New("retry settings are invalid")
 	}
+	if c.Collectors.InspectMax < 1 || c.Collectors.TopPids < 1 || c.Collectors.LogMaxBytes < 1 || c.Collectors.EventLookback < 1 {
+		return errors.New("collector limits must be positive")
+	}
+	if c.Collectors.LogTail < 0 {
+		return errors.New("collectors.log_tail_lines cannot be negative")
+	}
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":
 	default:
@@ -261,8 +261,23 @@ func (c Config) Validate() error {
 	if c.Exporters.HTTP.Enabled && !strings.HasPrefix(c.Exporters.HTTP.URL, "http://") && !strings.HasPrefix(c.Exporters.HTTP.URL, "https://") {
 		return errors.New("http.url must use http:// or https://")
 	}
-	if c.Exporters.OTLP.Enabled && !strings.HasPrefix(c.Exporters.OTLP.Endpoint, "http://") && !strings.HasPrefix(c.Exporters.OTLP.Endpoint, "https://") {
-		return errors.New("otlp.endpoint must use http:// or https://")
+	validateOTLP := func(name, endpoint string, enabled bool) error {
+		if !enabled {
+			return nil
+		}
+		if !strings.HasPrefix(endpoint, "http://") && !strings.HasPrefix(endpoint, "https://") {
+			return fmt.Errorf("%s.endpoint must use http:// or https://", name)
+		}
+		return nil
+	}
+	if err := validateOTLP("otlp", c.Exporters.OTLP.Endpoint, c.Exporters.OTLP.Enabled); err != nil {
+		return err
+	}
+	if err := validateOTLP("otlp_logs", c.Exporters.OTLPLogs.Endpoint, c.Exporters.OTLPLogs.Enabled); err != nil {
+		return err
+	}
+	if err := validateOTLP("otlp_traces", c.Exporters.OTLPTraces.Endpoint, c.Exporters.OTLPTraces.Enabled); err != nil {
+		return err
 	}
 	if c.Exporters.Prometheus.Enabled && strings.TrimSpace(c.Exporters.Prometheus.Listen) == "" {
 		return errors.New("prometheus.listen is required when Prometheus exporter is enabled")

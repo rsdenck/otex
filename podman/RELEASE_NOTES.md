@@ -1,46 +1,50 @@
-# Release notes — otex-podman 0.1.0
+# Release notes — otex-podman 0.2.0
 
-Data: 2026-11-29
+Data: 2026-11-30
 
 ## Resumo
 
-Primeira release do exporter Go para Podman. O módulo coleta disponibilidade, host, containers, pods, imagens, volumes, redes, storage e métricas de stats da API REST do Podman, normaliza tudo no contrato `podman.inventory.v1.0.0` e exporta via adapters independentes.
+Segunda release do exporter Go para Podman. O módulo passa a publicar o contrato `podman.inventory.v2.0.0`, com logs e traces no mesmo lote, novas entidades e mais de 20 coletores. Os adapters de saída agora vêm do SDK Go compartilhado, incluindo OTLP/HTTP JSON separado para métricas, logs e traces. Nenhum valor de segredo é exportado.
 
 ## Novidades
 
-- Binário único para Linux AMD64 e ARM64, sem runtime adicional.
-- Zabbix sender em Go puro: não é necessário instalar `zabbix_sender`.
-- OTLP/HTTP JSON, Prometheus text, HTTP/JSON e JSON normalizado.
-- Retry, TLS, token, cache, context/cancelamento e logs estruturados.
-- Degradação parcial: falha em um endpoint não descarta os demais.
-- Filtros regex para limitar containers e pods em discovery.
-- Testes automatizados para cliente, coletores, contrato e todos os exporters.
+- `/version` completo, stats detalhado por container, logs de stdout/stderr, `top` e mudanças no filesystem de containers.
+- Inspect, stats e processos de pods; inspect e histórico de imagens; inspect de volumes e redes com subredes.
+- Eventos com contadores e registros de log; segredos e configurações apenas como metadados.
+- Span `collect.<nome>` por coletor e registros de log estruturados para stdout/stderr e eventos.
+- Redaction de padrões de credenciais em logs e limites configuráveis de linhas, bytes, processos e inspeções por ciclo.
+- Adapters `otlp_logs` e `otlp_traces` com endpoints próprios; HTTP/JSON separa os três sinais com `X-OTEX-Signal`.
+- Novos campos de configuração e variáveis de ambiente para intervalo, timeout, nível de log, API version e limites de coleta.
+- Binário único para Linux AMD64 e ARM64, sem runtime adicional, e `checksums.txt` (SHA-256).
 
 ## Compatibilidade
 
 | Componente | Versão |
 | --- | --- |
-| `otex-podman` | 0.1.0 |
-| Contrato | `podman.inventory.v1.0.0` |
+| `otex-podman` | 0.2.0 |
+| Contrato | `podman.inventory.v2.0.0` |
+| SDK Go | `github.com/rsdenck/otex/sdk/go` 0.1.0 |
 | API Podman | `v6.0.0` (padrão, configurável) |
 | Go para build | 1.23+ |
-| Zabbix | 8.0+ quando consumido por templates ZT |
+| Zabbix APM | 8.0+ quando usado como backend |
 | Sistemas testados em CI | Linux AMD64, Linux ARM64 |
+| Backends suportados | OTLP, Zabbix APM, Coroot, Prometheus, HTTP/JSON |
 
 ## Atualização
 
-Não há release anterior. Para atualizar no futuro:
-
-1. Substitua o binário pelo da nova tag.
-2. Compare a versão do contrato em `./podman-exporter -version`.
-3. Se a versão `MAJOR` mudar, atualize os templates ZT antes de reiniciar o coletor em produção.
+1. Substitua o binário pelo da tag `podman/v0.2.0` (`podman-exporter-linux-amd64` ou `podman-exporter-linux-arm64`) e confira `checksums.txt`.
+2. Atualize `examples/config.json`: inclua os novos campos de `collectors` e os blocos `otlp_logs` e `otlp_traces` se quiser enviar os sinais separadamente.
+3. Confirme a versão do contrato em `./podman-exporter -version`.
+4. A passagem de `podman.inventory.v1.0.0` para `v2.0.0` é `MAJOR`: consumidores que validam a estrutura do lote devem ser atualizados antes de receber logs e traces. Quem consome apenas métricas existentes pode manter as chaves atuais.
 
 ## Rollback
 
-Volte ao binário da tag anterior (`podman/v0.1.0` nesta release). O contrato `1.0.0` permanece válido para patch/minor.
+Volte ao binário da tag `podman/v0.1.0` e restaure a configuração anterior. Como o contrato mudou de forma, consumidores que passaram a aceitar `v2.0.0` devem voltar a declarar `podman.inventory.v1.0.0` junto com o binário antigo.
 
 ## Problemas conhecidos
 
-- OTLP/gRPC não é suportado diretamente.
+- OTLP/gRPC não é suportado diretamente; use um OTel Collector.
+- A remoção de segredos em logs é baseada em padrões comuns e pode não cobrir formatos específicos de aplicação.
+- `started_at_timestamp` e `created_timestamp` dependem da API fornecer valores numéricos.
 - Métricas de load average e uptime dependem da leitura de `/proc`.
-- Nenhuma validação foi feita contra um endpoint Podman real nesta release; os testes usam mocks HTTP completos.
+- Os testes usam API e endpoints HTTP mockados; não houve validação contra um endpoint Podman real nesta release.
